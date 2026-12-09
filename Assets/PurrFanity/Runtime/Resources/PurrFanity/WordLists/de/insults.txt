@@ -1,0 +1,40 @@
+# Feminine and plural forms are listed on their own, replacements keep the gender
+idiot => dummkopf
+idioten => dummköpfe
+idiotin => dumpfbacke
+idiotinnen => dumpfbacken
+vollidiot* => dummkopf
+depp => dussel
+deppen => dussel
+deppert
+trottel => dussel
+trotteln => dusseln
+missgeburt
+missgeburten
+schlampe
+schlampen
+*schlampe
+hure
+huren
+nutte
+nutten
+penner
+# Ordinary words that are insults in a sentence
+du opfer
+so ein opfer
+du schwein
+du sau
+dumme sau
+dumme kuh
+blöde kuh
+du dumme kuh
+verpiss dich => hau ab
+verpisst euch => haut ab
+fick dich
+fick deine mutter
+bring dich um
+bring dich doch um
+häng dich auf
+geh sterben
+töte dich
+kill dich

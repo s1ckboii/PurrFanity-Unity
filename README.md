@@ -11,13 +11,13 @@ string clean = PurrFanity.Filter("what the hell");   // "what the ****"
 - **Pick what gets filtered.** Words are split into categories (mild swearing, strong swearing, sexual, insults, racism, phobic, ableism). A game for a younger audience ticks everything, another only ticks the slurs.
 - **Pick what happens.** Mask with asterisks, swap for a similar clean word, swap for a silly word, or block the whole message. Each category can have its own action.
 - **One attribute.** Put `[PurrFiltered]` on a string parameter and it's filtered before the method runs. On PurrNet RPCs that's on the receiving side.
-- **Hard to dodge.** Sees through `sh1t`, `$hit`, `fvck`, `shìt`, `shiit`, `btch`, `s h i t`, `fu ck` and `5_h1__t`, without flagging `class`, `assassin` or `Scunthorpe`.
+- **Hard to dodge.** Sees through `sh1t`, `$hit`, `fvck`, `shìt`, `shiit`, `fa4g`, `fu|ck`, `f|_|ck`, `ꜰᴜᴄᴋ`, `btch`, `s h i t`, `fu ck` and `5_h1__t`, without flagging `class`, `assassin` or `Scunthorpe`.
 - **Your own words.** Add word list assets, or allow words the built-in lists filter.
-- **Several languages at once.** English and Hungarian ship built in. Mixed messages just work, and a word that's fine in one language but filtered in another (`asz` is Hungarian for ace and an English dodge of `ass`) is read in the language of the words around it.
+- **Several languages at once.** English, Hungarian and German ship built in. Mixed messages just work, and a word that's fine in one language but filtered in another (`asz` is Hungarian for ace and an English dodge of `ass`) is read in the language of the words around it.
 - **Works anywhere.** Made for PurrNet, but the filter needs no networking library at all. Use it for chat, player names, lobby titles, in any Unity project.
 - **No garbage on clean text.** Most messages are clean, and checking them allocates nothing.
 
-English (`en`) and Hungarian (`hu`) ship built in, and new profiles load both. Other languages are a folder of text files away, see [Adding a language](#adding-a-language).
+English (`en`), Hungarian (`hu`) and German (`de`) ship built in, and new profiles load all three. Other languages are a folder of text files away, see [Adding a language](#adding-a-language).
 
 ## Installation
 
@@ -62,7 +62,7 @@ A profile decides what is filtered and how. The first time PurrFanity is in a pr
 | Setting | What it does |
 |---|---|
 | Enabled | Off lets all text through unchanged |
-| Languages | Which built-in languages to load, all of them by default (`en`, `hu`) |
+| Languages | Which built-in languages to load, all of them by default (`en`, `hu`, `de`) |
 | Fallback Language | Settles a word that's fine in one loaded language and filtered in another when nothing else does, see [Several languages](#several-languages) |
 | Categories | Which kinds of words are filtered |
 | Action | What happens to a filtered word |
@@ -71,7 +71,7 @@ A profile decides what is filtered and how. The first time PurrFanity is in a pr
 | Mask Character | The character used by Mask |
 | Mask Symbols | The characters the Symbols style cycles through |
 | Silly Words | The pool Replace Silly picks from |
-| Detect Evasion | See through digits, symbols and look-alike letters (`fvck`, `azz`), letters typed three or more times, left out vowels (`btch`), and letters split up by spaces or punctuation |
+| Detect Evasion | See through digits, symbols and look-alike letters (`fvck`, `azz`, `ƒuck`), symbols drawn as a letter (`\|_\|`, `\|<`) or stuck in between (`fu\|ck`), letters typed three or more times, left out vowels (`btch`), and letters split up by spaces or punctuation |
 | Custom Lists | Your own word lists |
 | Allowed Words | Words that are always fine, and phrases that are fine together |
 
@@ -264,9 +264,10 @@ A profile loads a language once its code is added to the profile's Languages.
 ## Performance
 
 - Clean text allocates nothing: buffers are reused and the original string is returned as is. That includes `[PurrFiltered]` calls.
-- Text with a match allocates little more than the filtered string: `BITCH` to `BISCUIT` is 72 bytes, a long message with four swaps under 200. Before 0.2.0 one swap was around 240 bytes. `Check` also allocates its list of matches.
-- In the Editor a short message takes a few µs and a long one around 55 µs. Builds are faster.
+- Text with a match allocates little more than the filtered string: `BITCH` to `BISCUIT` is 72 bytes, a long message with four swaps under 200. `Check` also allocates its list of matches.
+- In the Editor a short message takes a few µs and a long one under 55 µs. Builds are faster.
 - A profile loads its word lists once, the first time it's used, on the main thread. After that, filtering is safe from any thread.
+- Loading is light on the GC too. The words are kept in a few flat arrays instead of an object per letter, the lists are read in place without cutting them into strings, and every table is sized once up front. Loading all three built-in languages leaves about 20 KB of garbage, and the lists take about 260 KB of memory. The list files are unloaded once read.
 - `[PurrFiltered]` is added at compile time, so there's no reflection while the game runs.
 
 ## Good to know
@@ -277,6 +278,10 @@ A profile loads a language once its code is added to the profile's Languages.
 - Left out vowels only count for words of five letters or more, with at least four letters typed and no vowels: `btch` is caught, `cnt` is not (it's short for count).
 - The built-in lists are a starting point, not a guarantee. Some entries are ordinary words in other contexts, use Allowed Words to let them through, alone or as part of a phrase.
 - The filter does not judge intent: it cannot tell an insult aimed at someone from the same word used innocently, beyond the allowed phrases.
+
+## Changelog
+
+What changed in each version is in [CHANGELOG.md](Assets/PurrFanity/CHANGELOG.md).
 
 ## License
 

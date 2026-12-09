@@ -46,21 +46,23 @@ A listed word typed with other accents is a different word. In Hungarian `szár`
 
 `common.txt` keeps two words from being read as one: `fu ck` is caught, but `pen is` isn't, since `is` is common. Without it, words split by a space aren't joined at all.
 
-Built in: `en` (English) and `hu` (Hungarian).
+Built in: `en` (English), `hu` (Hungarian) and `de` (German).
 
 In `hu`, `cigány` and `zsidó` are filtered as racism, since they're mostly used as slurs, so neutral mentions are masked too. `mongol` is left out, it's also the word for Mongolian.
 
-Hungarian makes up insults by gluing words together (`lószar`, `kutyafasza`, `seggarc`, `cigánygyerek`), so its hurtful roots are listed as `*root*` and caught inside any word. The ordinary words they hide in (`szarvas`, `faszén`, `baromfi`) are allowed as pieces in `allow.txt`, typed with or without accents. Ordinary words used as insults in a sentence (`te ló`) are listed as phrases.
+Hungarian makes up insults by gluing words together (`lószar`, `kutyafasza`, `seggarc`, `cigánygyerek`), so its hurtful roots are listed as `*root*` and caught inside any word. The ordinary words they hide in (`szarvas`, `faszén`, `baromfi`) are allowed as pieces in `allow.txt`, typed with or without accents. Ordinary words used as insults in a sentence are listed as `te X` phrases (`te gyökér`, `te patkány`, `te kutya`). Animal names people mostly tease with (`ló`, `majom`, `szamár`) aren't, and neither is the `X vagy` form, which is too often meant literally. Compounds are still caught by their roots: `te lóbaszó` is filtered, `te ló` isn't.
+
+In `de`, nouns change with gender and number, so feminine and plural forms are listed on their own (`Idiot`, `Idiotin`, `Idioten`, `Idiotinnen`). Adjective endings are caught with a prefix (`beschissen*` for `beschissene`, `beschissener`, ...), and compounds by their roots (`*fick*`, `arsch*`, `*arsch`, with `*marsch` and `*barsch` allowed for `Vormarsch` and `Flussbarsch`). `ß` and `ss` read the same, and `oe`/`ae`/`ue` spellings of umlauts are listed where they matter (`arschloecher`). Replace Similar words keep the original's gender, so the sentence still reads right: `das Arschloch` becomes `das Ekel`, `die Scheiße` becomes `die Scheibe`. `schwul` and `behindert` are left out on their own, they're also the neutral words, only their insult phrases are listed.
 
 ## Several languages
 
-Every loaded language is checked on every message, so mixed messages need nothing special: in `ez egy fucking jó game` the English word is filtered, the Hungarian ones are left alone. A word that's only filtered in one language is filtered whatever language the rest of the message is in.
+Every loaded language is checked on every message, so mixed messages need nothing special: in `ez egy fucking jó game` the English word is filtered, the Hungarian ones are left alone, and `geci du spast` filters both the Hungarian and the German word. A word that's only filtered in one language is filtered whatever language the rest of the message is in.
 
 What needs deciding is a look-alike, a word one language filters and another uses every day: `asz` is Hungarian for ace (`ász`) and an English evasion of `ass`. Each look-alike is settled on its own, by the first of these that tells:
 
 1. **Its letters.** `ász` is spelled with a letter English doesn't use, so it's Hungarian whatever is around it. The letters each language uses are read from its own lists.
 2. **Accents typed elsewhere.** When a listed word has accents and someone who types accents elsewhere in the message leaves them out, they meant the other language's word.
-3. **The words around it.** Up to four on each side vote, through `common.txt`, `allow.txt` and the other filtered words: `nice asz lol` is English, `van egy asz a kezemben` is Hungarian. Words common in both (`a`, `is`) don't vote.
+3. **The words around it.** Up to four on each side vote, through `common.txt`, `allow.txt` and the other filtered words: `nice asz lol` is English, `van egy asz a kezemben` is Hungarian, `er ist dick` is German and `suck my dick` English. Words common in both (`a`, `is`) don't vote.
 4. **The sender's language**, when the call passes one.
 5. **The profile's Fallback Language.**
 6. Otherwise it's filtered. With the Fallback Language set to None, a lone `asz` is filtered.

@@ -31,12 +31,29 @@ namespace PurrFanity
         private const string AllowFile = "allow";
         private const string CommonFile = "common";
 
+        // A built-in list file read for a rebuild, dropped right after
+        private struct ListFile
+        {
+            public TextAsset asset;
+            public string text;
+            public string language;
+
+            // Index into _builtInCategories, or one of the two below
+            public int kind;
+        }
+
+        private const int AllowKind = -1;
+        private const int CommonKind = -2;
+
+        // Reused by every rebuild, emptied after each
+        private static readonly List<ListFile> _listFiles = new List<ListFile>(32);
+
         [Tooltip("Off lets all text through unchanged, for things like a streamer mode toggle.")]
         [SerializeField] private bool _enabled = true;
 
         [Tooltip("Built-in languages to load. Anyone is welcome to contribute more word lists!")]
         [Language]
-        [SerializeField] private string[] _languages = { "en", "hu" };
+        [SerializeField] private string[] _languages = { "en", "hu", "de" };
 
         [Tooltip("Decides words fine in one loaded language but filtered in another (asz, ass) when the message doesn't tell. None filters them.")]
         [Language("None")]
@@ -270,8 +287,10 @@ namespace PurrFanity
             if (_languages != null)
             {
                 for (var l = 0; l < _languages.Length; l++)
-                    LoadLanguage(_languages[l], dictionary);
+                    FindLanguage(_languages[l]);
             }
+
+            LoadLists(dictionary);
 
             for (var i = 0; i < _customLists.Count; i++)
             {
@@ -313,7 +332,7 @@ namespace PurrFanity
             _builtVersion = ProfanityWordList.changeCount;
         }
 
-        private void LoadLanguage(string language, ProfanityDictionary dictionary)
+        private void FindLanguage(string language)
         {
             if (string.IsNullOrWhiteSpace(language))
                 return;
@@ -332,23 +351,77 @@ namespace PurrFanity
                 foundAny = true;
 
                 if ((_categories & _builtInCategories[i]) != 0)
-                    WordListParser.Parse(asset.text, _builtInCategories[i], dictionary, language);
+                    AddListFile(asset, language, i);
+                else
+                    Release(asset);
             }
 
             var allow = Resources.Load<TextAsset>(folder + AllowFile);
 
             if (allow)
-                WordListParser.ParseAllowed(allow.text, dictionary, language);
+                AddListFile(allow, language, AllowKind);
 
             var common = Resources.Load<TextAsset>(folder + CommonFile);
 
             if (common)
-                WordListParser.ParseCommon(common.text, dictionary, language);
+                AddListFile(common, language, CommonKind);
 
             if (!foundAny)
             {
                 Debug.LogWarning($"[PurrFanity] No word lists found for language '{language}' (looked in Resources/{folder}).", this);
             }
+        }
+
+        private static void AddListFile(TextAsset asset, string language, int kind)
+        {
+            // .text makes a new string on every read, so it's read once
+            _listFiles.Add(new ListFile { asset = asset, text = asset.text, language = language, kind = kind });
+        }
+
+        // Every table sized once from the total, then the files are let go
+        private static void LoadLists(ProfanityDictionary dictionary)
+        {
+            int words = 0;
+            int common = 0;
+            int allowed = 0;
+
+            for (var i = 0; i < _listFiles.Count; i++)
+            {
+                var file = _listFiles[i];
+                int length = file.text?.Length ?? 0;
+
+                if (file.kind == CommonKind)
+                    common += length;
+                else if (file.kind == AllowKind)
+                    allowed += length;
+                else
+                    words += length;
+            }
+
+            dictionary.Reserve(words, common, allowed);
+
+            for (var i = 0; i < _listFiles.Count; i++)
+            {
+                var file = _listFiles[i];
+
+                if (file.kind == CommonKind)
+                    WordListParser.ParseCommon(file.text, dictionary, file.language);
+                else if (file.kind == AllowKind)
+                    WordListParser.ParseAllowed(file.text, dictionary, file.language);
+                else
+                    WordListParser.Parse(file.text, _builtInCategories[file.kind], dictionary, file.language);
+
+                Release(file.asset);
+            }
+
+            _listFiles.Clear();
+        }
+
+        // The words live in the dictionary now, the text asset can go. Only in play mode, the editor may still be showing it.
+        private static void Release(TextAsset asset)
+        {
+            if (Application.isPlaying)
+                Resources.UnloadAsset(asset);
         }
 
         private void OnValidate()

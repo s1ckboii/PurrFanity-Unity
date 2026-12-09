@@ -591,7 +591,9 @@ namespace PurrFanity
 
             while (i < length)
             {
-                if (!TextNormalizer.IsWordChar(text[i], evasion))
+                int read = TextNormalizer.WordCharLength(text, i, evasion);
+
+                if (read == 0)
                 {
                     i++;
                     continue;
@@ -599,12 +601,14 @@ namespace PurrFanity
 
                 var token = new Token { start = i };
 
-                while (i < length && TextNormalizer.IsWordChar(text[i], evasion))
+                while (read > 0)
                 {
-                    if (char.IsLetter(text[i]))
+                    // A sequence is drawn as a letter: |\|1..
+                    if (read > 1 || TextNormalizer.IsLetter(text[i]))
                         token.hasLetter = true;
 
-                    i++;
+                    i += read;
+                    read = i < length ? TextNormalizer.WordCharLength(text, i, evasion) : 0;
                 }
 
                 token.end = i;
@@ -613,14 +617,15 @@ namespace PurrFanity
 
                 if (evasion)
                 {
-                    while (token.coreStart < token.coreEnd && !char.IsLetterOrDigit(text[token.coreStart]))
+                    while (token.coreStart < token.coreEnd && !IsLetterOrDigit(text[token.coreStart]))
                         token.coreStart++;
 
-                    while (token.coreEnd > token.coreStart && !char.IsLetterOrDigit(text[token.coreEnd - 1]))
+                    while (token.coreEnd > token.coreStart && !IsLetterOrDigit(text[token.coreEnd - 1]))
                         token.coreEnd--;
 
                     token.glued = previousEnd >= 0 && !HasWhiteSpace(text, previousEnd, token.start);
-                    token.single = VisibleLength(text, token.coreStart, token.coreEnd) == 1;
+                    // A lone symbol is a letter too when spelled out: f u | c k
+                    token.single = token.coreEnd > token.coreStart ? VisibleLength(text, token.coreStart, token.coreEnd) == 1 : VisibleLength(text, token.start, token.end) == 1;
                 }
 
                 previousEnd = token.end;
@@ -693,8 +698,13 @@ namespace PurrFanity
 
                 for (var t = first; t < first + count; t++)
                 {
-                    hasLetter |= tokens[t].hasLetter;
-                    AddGlyphs(text, tokens[t].coreStart, tokens[t].coreEnd, scratch);
+                    var token = tokens[t];
+                    hasLetter |= token.hasLetter;
+
+                    if (token.coreEnd > token.coreStart)
+                        AddGlyphs(text, token.coreStart, token.coreEnd, scratch);
+                    else
+                        AddGlyphs(text, token.start, token.end, scratch);
                 }
 
                 var entry = hasLetter ? Match(scratch, true) : null;
@@ -825,16 +835,27 @@ namespace PurrFanity
             {
                 var c = text[i];
 
-                if (TextNormalizer.IsInvisible(c) || !TextNormalizer.IsWordChar(c, evasion))
-                    continue;
-
                 if (scratch.glyphCount == scratch.glyphs.Length)
                     Array.Resize(ref scratch.glyphs, scratch.glyphs.Length * 2);
+
+                char drawn = '\0';
+                int sequence = evasion ? TextNormalizer.Sequence(text, i, out drawn) : 0;
+
+                if (sequence > 0 && i + sequence <= end)
+                {
+                    scratch.glyphs[scratch.glyphCount++] = new Glyph { letter = drawn };
+                    i += sequence - 1;
+                    continue;
+                }
+
+                if (TextNormalizer.IsInvisible(c) || !TextNormalizer.IsWordChar(c, evasion))
+                    continue;
 
                 scratch.glyphs[scratch.glyphCount++] = new Glyph
                 {
                     letter = TextNormalizer.Fold(c),
-                    alternates = evasion ? TextNormalizer.Alternates(text, i) : null
+                    alternates = evasion ? TextNormalizer.Alternates(text, i) : null,
+                    filler = evasion && TextNormalizer.IsLeetSymbol(c)
                 };
             }
         }
@@ -856,11 +877,22 @@ namespace PurrFanity
 
             for (var i = start; i < end; i++)
             {
-                if (!TextNormalizer.IsInvisible(text[i]))
-                    visible++;
+                int sequence = TextNormalizer.Sequence(text, i, out _);
+
+                if (sequence > 0 && i + sequence <= end)
+                    i += sequence - 1;
+                else if (TextNormalizer.IsInvisible(text[i]))
+                    continue;
+
+                visible++;
             }
 
             return visible;
+        }
+
+        private static bool IsLetterOrDigit(char c)
+        {
+            return TextNormalizer.IsLetter(c) || char.IsDigit(c);
         }
 
         private static void AppendRuns(string text, int start, int end, bool leet, List<char> letters,
@@ -873,10 +905,18 @@ namespace PurrFanity
                 if (TextNormalizer.IsInvisible(text[i]))
                     continue;
 
-                var character = TextNormalizer.Fold(text[i]);
+                char character = '\0';
+                int sequence = leet ? TextNormalizer.Sequence(text, i, out character) : 0;
 
-                if (leet)
-                    character = TextNormalizer.Leet(character);
+                if (sequence > 0 && i + sequence <= end)
+                    i += sequence - 1;
+                else
+                {
+                    character = TextNormalizer.Fold(text[i]);
+
+                    if (leet)
+                        character = TextNormalizer.Leet(character);
+                }
 
                 int last = letters.Count - 1;
 

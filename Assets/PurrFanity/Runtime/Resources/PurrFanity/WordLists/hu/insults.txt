@@ -42,38 +42,18 @@ akaszd fel magad
 halj meg
 dögölj meg
 rohadj meg
-# Ordinary words that are insults in a sentence
-te ló
-ló vagy
+# Ordinary words that are insults in a sentence. Words glued on are caught by their roots (lóbaszó, lófasz),
+# so the plain animal names people mostly tease with (ló, majom, szamár, birka) aren't listed.
+# Only the "te X" form, "X vagy" is too often meant literally (ki vagy? patkány vagy).
 te marha
-marha vagy
-te birka
-birka vagy
 te tehén
-tehén vagy
 te disznó
-disznó vagy
-te majom
-majom vagy
 te patkány
-patkány vagy
-te féreg
-féreg vagy
 te kutya
-kutya vagy
-te kígyó
-kígyó vagy
-te szamár
-szamár vagy
+te féreg
 te gyökér
 gyökér vagy
 te szemét
-szemét vagy
 te mocsok
 mocsok vagy
-te senki
-senki vagy
-te vesztes
-vesztes vagy
 te nyomorult
-nyomorult vagy

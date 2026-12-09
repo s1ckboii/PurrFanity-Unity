@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -48,6 +49,9 @@ namespace PurrFanity
 
         // Runs of two or more count as stretched letters
         public int run;
+
+        // A symbol that may just be stuck in between letters: fu|ck, fu$ck
+        public bool filler;
     }
 
     // Phrases are stored as letter runs, so "fuuuccck" still matches "fuck"
@@ -59,87 +63,239 @@ namespace PurrFanity
         public int[][] counts;
     }
 
-    // Folded words that can be looked up straight from the text, so a lookup doesn't allocate
+    // Folded words in one flat table, so neither adding nor looking up allocates and the GC has nothing to walk
     internal sealed class FoldedWords
     {
-        private struct Word
-        {
-            public string text;
-            public uint languages;
-        }
+        private const int Empty = 0;
 
-        private readonly Dictionary<uint, List<Word>> _byHash = new Dictionary<uint, List<Word>>();
+        private int[] _slots = Array.Empty<int>();
+        private int[] _starts = Array.Empty<int>();
+        private int[] _lengths = Array.Empty<int>();
+
+        private uint[] _hashes = Array.Empty<uint>();
+        private uint[] _languages = Array.Empty<uint>();
+
+        private char[] _pool = Array.Empty<char>();
+        
+        private int _poolLength;
 
         public int Count { get; private set; }
 
-        public void Add(string folded, uint languages)
+        public void Reserve(int words, int characters)
         {
-            uint hash = Hash(folded, 0, folded.Length, false);
-
-            if (!_byHash.TryGetValue(hash, out var words))
+            if (words > _hashes.Length)
             {
-                words = new List<Word>(1);
-                _byHash.Add(hash, words);
+                int size = Math.Max(words, _hashes.Length * 2);
+                Array.Resize(ref _hashes, size);
+                Array.Resize(ref _starts, size);
+                Array.Resize(ref _lengths, size);
+                Array.Resize(ref _languages, size);
             }
 
-            for (var i = 0; i < words.Count; i++)
-            {
-                if (words[i].text != folded)
-                    continue;
+            if (characters > _pool.Length)
+                Array.Resize(ref _pool, Math.Max(characters, _pool.Length * 2));
 
-                var word = words[i];
-                word.languages |= languages;
-                words[i] = word;
+            if (words * 2 > _slots.Length)
+                Rehash(NextPowerOfTwo(Math.Max(64, words * 2)));
+        }
+
+        public void Add(string text, int start, int end, uint languages)
+        {
+            if (end <= start)
+                return;
+
+            uint hash = Hash(text, start, end);
+            int slot = FindSlot(hash, text, start, end);
+
+            if (slot >= 0 && _slots[slot] != Empty)
+            {
+                _languages[_slots[slot] - 1] |= languages;
                 return;
             }
 
-            words.Add(new Word { text = folded, languages = languages });
+            int length = end - start;
+            Reserve(Count + 1, _poolLength + length);
+
+            slot = FindSlot(hash, text, start, end);
+
+            for (var i = 0; i < length; i++)
+                _pool[_poolLength + i] = TextNormalizer.Fold(text[start + i]);
+
+            _hashes[Count] = hash;
+            _starts[Count] = _poolLength;
+            _lengths[Count] = length;
+            _languages[Count] = languages;
+            _poolLength += length;
             Count++;
+            _slots[slot] = Count;
         }
 
         // The languages the word is listed for, 0 when it isn't
         public uint Find(string text, int start, int end)
         {
-            if (Count == 0 || !_byHash.TryGetValue(Hash(text, start, end, true), out var words))
+            if (Count == 0 || end <= start)
                 return 0;
 
-            for (var i = 0; i < words.Count; i++)
-            {
-                if (SameWord(words[i].text, text, start, end))
-                    return words[i].languages;
-            }
-
-            return 0;
+            int slot = FindSlot(Hash(text, start, end), text, start, end);
+            return slot >= 0 && _slots[slot] != Empty ? _languages[_slots[slot] - 1] : 0;
         }
 
         public void Clear()
         {
-            _byHash.Clear();
+            Array.Clear(_slots, 0, _slots.Length);
             Count = 0;
+            _poolLength = 0;
         }
 
-        private static uint Hash(string text, int start, int end, bool fold)
+        // The word's slot, or the free one it would go in, -1 with no table yet
+        private int FindSlot(uint hash, string text, int start, int end)
         {
-            uint hash = 2166136261; // FNV-1a again
+            if (_slots.Length == 0)
+                return -1;
 
-            for (var i = start; i < end; i++)
-                hash = (hash ^ (fold ? TextNormalizer.Fold(text[i]) : text[i])) * 16777619;
+            int mask = _slots.Length - 1;
+            int slot = (int)(hash & (uint)mask);
 
-            return hash;
+            while (_slots[slot] != Empty)
+            {
+                int word = _slots[slot] - 1;
+
+                if (_hashes[word] == hash && SameWord(word, text, start, end))
+                    return slot;
+
+                slot = (slot + 1) & mask;
+            }
+
+            return slot;
         }
 
-        private static bool SameWord(string word, string text, int start, int end)
+        private void Rehash(int size)
         {
-            if (word.Length != end - start)
+            _slots = new int[size];
+            int mask = size - 1;
+
+            for (var word = 0; word < Count; word++)
+            {
+                int slot = (int)(_hashes[word] & (uint)mask);
+
+                while (_slots[slot] != Empty)
+                    slot = (slot + 1) & mask;
+
+                _slots[slot] = word + 1;
+            }
+        }
+
+        private bool SameWord(int word, string text, int start, int end)
+        {
+            if (_lengths[word] != end - start)
                 return false;
 
-            for (var i = 0; i < word.Length; i++)
+            int at = _starts[word];
+
+            for (var i = 0; i < _lengths[word]; i++)
             {
-                if (word[i] != TextNormalizer.Fold(text[start + i]))
+                if (_pool[at + i] != TextNormalizer.Fold(text[start + i]))
                     return false;
             }
 
             return true;
+        }
+
+        private static uint Hash(string text, int start, int end)
+        {
+            uint hash = 2166136261; // FNV-1a again
+
+            for (var i = start; i < end; i++)
+                hash = (hash ^ TextNormalizer.Fold(text[i])) * 16777619;
+
+            return hash;
+        }
+
+        private static int NextPowerOfTwo(int value)
+        {
+            int power = 1;
+
+            while (power < value)
+                power <<= 1;
+
+            return power;
+        }
+    }
+
+    // Letters as indexes into flat arrays instead of an object per letter
+    internal sealed class Trie
+    {
+        public const int Root = 0;
+        public const int None = -1;
+
+        public char[] letters = Array.Empty<char>();
+        public int[] firstChild = Array.Empty<int>();
+        public int[] nextSibling = Array.Empty<int>();
+
+        // Head of the node's entry chain, None when no word ends here
+        public int[] firstEntry = Array.Empty<int>();
+        public int count;
+
+        public Trie()
+        {
+            Reserve(64);
+            Clear();
+        }
+
+        public bool HasChildren(int node)
+        {
+            return firstChild[node] != None;
+        }
+
+        public bool IsEmpty => firstChild[Root] == None;
+
+        public int Child(int node, char letter)
+        {
+            for (var child = firstChild[node]; child != None; child = nextSibling[child])
+            {
+                if (letters[child] == letter)
+                    return child;
+            }
+
+            return None;
+        }
+
+        public int GetOrAdd(int node, char letter)
+        {
+            int child = Child(node, letter);
+
+            if (child != None)
+                return child;
+
+            Reserve(count + 1);
+            child = count++;
+            letters[child] = letter;
+            firstChild[child] = None;
+            firstEntry[child] = None;
+            nextSibling[child] = firstChild[node];
+            firstChild[node] = child;
+            return child;
+        }
+
+        public void Reserve(int nodes)
+        {
+            if (nodes <= letters.Length)
+                return;
+
+            int size = Math.Max(nodes, letters.Length * 2);
+            Array.Resize(ref letters, size);
+            Array.Resize(ref firstChild, size);
+            Array.Resize(ref nextSibling, size);
+            Array.Resize(ref firstEntry, size);
+        }
+
+        public void Clear()
+        {
+            count = 1;
+            letters[Root] = '\0';
+            firstChild[Root] = None;
+            nextSibling[Root] = None;
+            firstEntry[Root] = None;
         }
     }
 
@@ -148,13 +304,6 @@ namespace PurrFanity
     /// </summary>
     public sealed class ProfanityDictionary
     {
-        private sealed class Node
-        {
-            public Dictionary<char, Node> children;
-            public List<ProfanityEntry> entries;
-            public char letter;
-        }
-
         // Cap on steps/match, so no text can make it slow
         private const int MaxSteps = 1024;
 
@@ -165,6 +314,7 @@ namespace PurrFanity
 
         private struct Search
         {
+            public Trie trie;
             public Glyph[] glyphs;
             public int count;
             public bool tolerant;
@@ -173,6 +323,7 @@ namespace PurrFanity
 
         private struct Step
         {
+            public int node;
             public int position;
             public int depth;
             public int skipped;
@@ -180,8 +331,14 @@ namespace PurrFanity
             public bool typedVowel;
         }
 
-        private readonly Node _anchored = new Node();
-        private readonly Node _floating = new Node();
+        private readonly Trie _anchored = new Trie();
+        private readonly Trie _floating = new Trie();
+
+        // Every word, the tries point in with chains through _entryNext
+        private ProfanityEntry[] _entries = new ProfanityEntry[64];
+        private int[] _entryNext = new int[64];
+        private int _entryCount;
+
         private readonly Dictionary<char, List<ProfanityPhrase>> _phrases = new Dictionary<char, List<ProfanityPhrase>>();
         private readonly FoldedWords _allowed = new FoldedWords();
         private readonly FoldedWords _common = new FoldedWords();
@@ -192,9 +349,12 @@ namespace PurrFanity
 
         // Letters past ASCII and the languages whose words use them (ő, ű: hu)
         private readonly Dictionary<char, uint> _letters = new Dictionary<char, uint>();
-        private readonly List<char> _buildLetters = new List<char>();
-        private readonly List<int> _buildCounts = new List<int>();
+
+        // Reused while adding, so adding words leaves no garbage behind
+        private char[] _buildLetters = new char[64];
+        private int _buildLetterCount;
         private readonly List<int> _buildParts = new List<int>();
+        private char[] _chars = new char[64];
         private readonly StringBuilder _builder = new StringBuilder();
 
         // Words allowed or added without a language count for all of them
@@ -219,6 +379,37 @@ namespace PurrFanity
         internal bool HasLanguages => _languages.Count > 1;
 
         /// <summary>
+        /// Makes room up front for this much word list text, so loading never regrows a table and leaves no garbage.
+        /// Pass the lengths of the filtered word lists, the common lists and the allow lists.
+        /// </summary>
+        public void Reserve(int wordCharacters, int commonCharacters = 0, int allowedCharacters = 0)
+        {
+            // Rough shares, measured on the built-in lists: a node per four characters, an entry per eight
+            if (wordCharacters > 0)
+            {
+                _anchored.Reserve(_anchored.count + wordCharacters / 4);
+                _floating.Reserve(_floating.count + wordCharacters / 24);
+                ReserveEntries(_entryCount + wordCharacters / 8);
+            }
+
+            if (commonCharacters > 0)
+                _common.Reserve(_common.Count + commonCharacters / 5, commonCharacters);
+
+            if (allowedCharacters > 0)
+                _allowed.Reserve(_allowed.Count + allowedCharacters / 6, allowedCharacters);
+        }
+
+        private void ReserveEntries(int entries)
+        {
+            if (entries <= _entries.Length)
+                return;
+
+            int size = Math.Max(entries, _entries.Length * 2);
+            Array.Resize(ref _entries, size);
+            Array.Resize(ref _entryNext, size);
+        }
+
+        /// <summary>
         /// Adds a word, a word* / *word / *word* wildcard, or a phrase with spaces in it.
         /// </summary>
         public bool Add(string pattern, ProfanityCategory category, params string[] replacements)
@@ -231,22 +422,35 @@ namespace PurrFanity
         /// </summary>
         public bool Add(string pattern, ProfanityCategory category, string language, string[] replacements)
         {
-            if (string.IsNullOrWhiteSpace(pattern))
+            return pattern != null && Add(pattern, 0, pattern.Length, category, language, replacements);
+        }
+
+        // The pattern is text[start..end], so a list is read without cutting it into strings
+        internal bool Add(string text, int start, int end, ProfanityCategory category, string language, string[] replacements)
+        {
+            Trim(text, ref start, ref end);
+
+            if (start >= end)
                 return false;
 
-            pattern = pattern.Trim();
+            bool leading = text[start] == '*';
+            bool trailing = end - start > 1 && text[end - 1] == '*';
 
-            bool leading = pattern[0] == '*';
-            bool trailing = pattern.Length > 1 && pattern[pattern.Length - 1] == '*';
-            var body = pattern.Trim('*').Trim();
+            while (start < end && text[start] == '*')
+                start++;
 
-            _buildLetters.Clear();
+            while (end > start && text[end - 1] == '*')
+                end--;
+
+            Trim(text, ref start, ref end);
+
+            _buildLetterCount = 0;
             _buildParts.Clear();
 
             bool inPart = false;
-            for (var i = 0; i < body.Length; i++)
+            for (var i = start; i < end; i++)
             {
-                var letter = TextNormalizer.Fold(body[i]);
+                var letter = TextNormalizer.Fold(text[i]);
 
                 if (!char.IsLetterOrDigit(letter))
                 {
@@ -256,11 +460,14 @@ namespace PurrFanity
 
                 if (!inPart)
                 {
-                    _buildParts.Add(_buildLetters.Count);
+                    _buildParts.Add(_buildLetterCount);
                     inPart = true;
                 }
 
-                _buildLetters.Add(letter);
+                if (_buildLetterCount == _buildLetters.Length)
+                    Array.Resize(ref _buildLetters, _buildLetters.Length * 2);
+
+                _buildLetters[_buildLetterCount++] = letter;
             }
 
             if (_buildParts.Count == 0)
@@ -270,16 +477,16 @@ namespace PurrFanity
                 replacements = null;
 
             uint bit = LanguageBit(language);
-            NoteLetters(body, bit);
+            NoteLetters(text, start, end, bit);
 
             var entry = new ProfanityEntry
             {
-                word = body.ToLowerInvariant(),
+                word = Lowercase(text, start, end),
                 category = category,
                 replacements = replacements,
                 language = bit,
                 languageCode = bit != 0 ? _languages[BitIndex(bit)] : null,
-                special = HasSpecialLetter(body, 0, body.Length)
+                special = HasSpecialLetter(text, start, end)
             };
 
             if (_buildParts.Count == 1)
@@ -301,7 +508,7 @@ namespace PurrFanity
                 for (var part = 0; part < _buildParts.Count; part++)
                 {
                     int from = _buildParts[part];
-                    int to = part + 1 < _buildParts.Count ? _buildParts[part + 1] : _buildLetters.Count;
+                    int to = part + 1 < _buildParts.Count ? _buildParts[part + 1] : _buildLetterCount;
                     ToRuns(from, to, out phrase.letters[part], out phrase.counts[part]);
                 }
 
@@ -332,26 +539,32 @@ namespace PurrFanity
         /// </summary>
         public void Allow(string word, string language)
         {
-            if (string.IsNullOrWhiteSpace(word))
-                return;
+            if (word != null)
+                Allow(word, 0, word.Length, language);
+        }
 
-            word = word.Trim();
+        internal void Allow(string text, int start, int end, string language)
+        {
+            Trim(text, ref start, ref end);
+
+            if (start >= end)
+                return;
 
             // No letters noted, allow lists hold other languages' words too (faggyú in en)
             uint bit = LanguageBit(language);
 
-            if (word.IndexOf('*') >= 0)
+            if (text.IndexOf('*', start, end - start) >= 0)
             {
-                AllowPiece(word, bit);
+                AllowPiece(text, start, end, bit);
                 return;
             }
 
-            List<string> parts = null;
+            _buildParts.Clear();
             int partStart = -1;
 
-            for (var i = 0; i <= word.Length; i++)
+            for (var i = start; i <= end; i++)
             {
-                bool inWord = i < word.Length && char.IsLetterOrDigit(TextNormalizer.Fold(word[i]));
+                bool inWord = i < end && char.IsLetterOrDigit(TextNormalizer.Fold(text[i]));
 
                 if (inWord)
                 {
@@ -363,60 +576,76 @@ namespace PurrFanity
                 if (partStart < 0)
                     continue;
 
-                parts ??= new List<string>();
-                parts.Add(FoldToString(word, partStart, i));
+                _buildParts.Add(partStart);
+                _buildParts.Add(i);
                 partStart = -1;
             }
 
-            if (parts == null)
+            int parts = _buildParts.Count / 2;
+
+            if (parts == 0)
                 return;
 
-            if (parts.Count == 1)
+            if (parts == 1)
             {
-                _allowed.Add(parts[0], bit != 0 ? bit : AnyLanguage);
+                _allowed.Add(text, _buildParts[0], _buildParts[1], bit != 0 ? bit : AnyLanguage);
                 return;
             }
 
-            var key = parts[0][0];
+            var words = new string[parts];
+
+            for (var part = 0; part < parts; part++)
+                words[part] = FoldToString(text, _buildParts[part * 2], _buildParts[part * 2 + 1]);
+
+            var key = words[0][0];
             if (!_allowedPhrases.TryGetValue(key, out var list))
             {
                 list = new List<string[]>();
                 _allowedPhrases.Add(key, list);
             }
 
-            list.Add(parts.ToArray());
+            list.Add(words);
             _allowedPhraseCount++;
         }
 
         // piece*, *piece or *piece*: a word with it in it is fine
-        private void AllowPiece(string pattern, uint bit)
+        private void AllowPiece(string text, int start, int end, uint bit)
         {
-            var body = pattern.Trim('*').Trim();
+            int bodyStart = start;
+            int bodyEnd = end;
 
-            if (body.Length == 0)
+            while (bodyStart < bodyEnd && text[bodyStart] == '*')
+                bodyStart++;
+
+            while (bodyEnd > bodyStart && text[bodyEnd - 1] == '*')
+                bodyEnd--;
+
+            Trim(text, ref bodyStart, ref bodyEnd);
+
+            if (bodyStart >= bodyEnd)
                 return;
 
-            for (var i = 0; i < body.Length; i++)
+            for (var i = bodyStart; i < bodyEnd; i++)
             {
-                if (!char.IsLetterOrDigit(TextNormalizer.Fold(body[i])))
+                if (!char.IsLetterOrDigit(TextNormalizer.Fold(text[i])))
                     return;
             }
 
             _allowedPieces.Add(new AllowedPiece
             {
-                letters = FoldToString(body, 0, body.Length),
-                start = pattern[0] != '*',
-                end = pattern[pattern.Length - 1] != '*',
+                letters = FoldToString(text, bodyStart, bodyEnd),
+                start = text[start] != '*',
+                end = text[end - 1] != '*',
                 languages = bit != 0 ? bit : AnyLanguage
             });
         }
 
         public void Clear()
         {
-            _anchored.children = null;
-            _anchored.entries = null;
-            _floating.children = null;
-            _floating.entries = null;
+            _anchored.Clear();
+            _floating.Clear();
+            Array.Clear(_entries, 0, _entryCount);
+            _entryCount = 0;
             _phrases.Clear();
             _allowed.Clear();
             _allowedPhrases.Clear();
@@ -428,46 +657,55 @@ namespace PurrFanity
             Count = 0;
         }
 
-        private void Insert(Node node, ProfanityEntry entry)
+        private void Insert(Trie trie, ProfanityEntry entry)
         {
-            for (var i = 0; i < _buildLetters.Count; i++)
+            int node = Trie.Root;
+
+            for (var i = 0; i < _buildLetterCount; i++)
+                node = trie.GetOrAdd(node, _buildLetters[i]);
+
+            ReserveEntries(_entryCount + 1);
+
+            int index = _entryCount++;
+            _entries[index] = entry;
+            _entryNext[index] = Trie.None;
+
+            // At the end of the chain, so entries keep the order they were listed in
+            if (trie.firstEntry[node] == Trie.None)
             {
-                var letter = _buildLetters[i];
-                node.children ??= new Dictionary<char, Node>();
-
-                if (!node.children.TryGetValue(letter, out var next))
-                {
-                    next = new Node { letter = letter };
-                    node.children.Add(letter, next);
-                }
-
-                node = next;
+                trie.firstEntry[node] = index;
+                return;
             }
 
-            node.entries ??= new List<ProfanityEntry>();
-            node.entries.Add(entry);
+            int last = trie.firstEntry[node];
+
+            while (_entryNext[last] != Trie.None)
+                last = _entryNext[last];
+
+            _entryNext[last] = index;
         }
 
         private void ToRuns(int from, int to, out char[] letters, out int[] counts)
         {
-            _buildCounts.Clear();
-            _builder.Clear();
+            int runs = 0;
 
             for (var i = from; i < to; i++)
             {
-                var letter = _buildLetters[i];
-
-                if (_builder.Length > 0 && _builder[_builder.Length - 1] == letter)
-                    _buildCounts[_buildCounts.Count - 1]++;
-                else
-                {
-                    _builder.Append(letter);
-                    _buildCounts.Add(1);
-                }
+                if (i == from || _buildLetters[i] != _buildLetters[i - 1])
+                    runs++;
             }
 
-            letters = _builder.ToString().ToCharArray();
-            counts = _buildCounts.ToArray();
+            letters = new char[runs];
+            counts = new int[runs];
+            int run = -1;
+
+            for (var i = from; i < to; i++)
+            {
+                if (i == from || _buildLetters[i] != _buildLetters[i - 1])
+                    letters[++run] = _buildLetters[i];
+
+                counts[run]++;
+            }
         }
 
         /// <summary>
@@ -483,14 +721,20 @@ namespace PurrFanity
         /// </summary>
         public void AddCommon(string word, string language)
         {
-            word = word?.Trim();
+            if (word != null)
+                AddCommon(word, 0, word.Length, language);
+        }
 
-            if (string.IsNullOrEmpty(word))
+        internal void AddCommon(string text, int start, int end, string language)
+        {
+            Trim(text, ref start, ref end);
+
+            if (start >= end)
                 return;
 
             uint bit = LanguageBit(language);
-            NoteLetters(word, bit);
-            _common.Add(FoldToString(word, 0, word.Length), bit != 0 ? bit : AnyLanguage);
+            NoteLetters(text, start, end, bit);
+            _common.Add(text, start, end, bit != 0 ? bit : AnyLanguage);
         }
 
         internal bool IsCommon(string text, int start, int end)
@@ -691,14 +935,14 @@ namespace PurrFanity
             return true;
         }
 
-        private void NoteLetters(string word, uint bit)
+        private void NoteLetters(string text, int start, int end, uint bit)
         {
             if (bit == 0)
                 return;
 
-            for (var i = 0; i < word.Length; i++)
+            for (var i = start; i < end; i++)
             {
-                var character = word[i];
+                var character = text[i];
 
                 if (character < 128 || !char.IsLetter(character))
                     continue;
@@ -720,6 +964,29 @@ namespace PurrFanity
             return false;
         }
 
+        private static void Trim(string text, ref int start, ref int end)
+        {
+            while (start < end && char.IsWhiteSpace(text[start]))
+                start++;
+
+            while (end > start && char.IsWhiteSpace(text[end - 1]))
+                end--;
+        }
+
+        // The one string a listed word keeps, written straight from the list text
+        private string Lowercase(string text, int start, int end)
+        {
+            int length = end - start;
+
+            if (_chars.Length < length)
+                _chars = new char[Math.Max(length, _chars.Length * 2)];
+
+            for (var i = 0; i < length; i++)
+                _chars[i] = char.ToLowerInvariant(text[start + i]);
+
+            return new string(_chars, 0, length);
+        }
+
         private string FoldToString(string text, int start, int end)
         {
             lock (_builder)
@@ -736,16 +1003,18 @@ namespace PurrFanity
             if (count == 0)
                 return null;
 
-            var search = new Search { glyphs = glyphs, count = count, tolerant = tolerant, budget = MaxSteps };
-            var entry = Walk(_anchored, default, ref search);
+            var search = new Search { trie = _anchored, glyphs = glyphs, count = count, tolerant = tolerant, budget = MaxSteps };
+            var entry = Walk(new Step { node = Trie.Root }, ref search);
 
-            if (entry != null || whole || _floating.children == null)
+            if (entry != null || whole || _floating.IsEmpty)
                 return entry;
+
+            search.trie = _floating;
 
             for (var start = 0; start < count; start++)
             {
                 search.budget = MaxSteps;
-                entry = Walk(_floating, new Step { position = start }, ref search);
+                entry = Walk(new Step { node = Trie.Root, position = start }, ref search);
 
                 if (entry != null)
                     return entry;
@@ -754,44 +1023,48 @@ namespace PurrFanity
             return null;
         }
 
-        private static ProfanityEntry Walk(Node node, Step step, ref Search search)
+        private ProfanityEntry Walk(Step step, ref Search search)
         {
             if (--search.budget < 0)
                 return null;
 
-            var entries = node.entries;
+            var trie = search.trie;
+            int node = step.node;
 
-            if (entries != null && !step.justSkipped && AcceptsSkips(step))
+            if (!step.justSkipped && AcceptsSkips(step))
             {
-                for (var e = 0; e < entries.Count; e++)
+                for (var e = trie.firstEntry[node]; e != Trie.None; e = _entryNext[e])
                 {
-                    if (!entries[e].anchoredEnd || step.position == search.count)
-                        return entries[e];
+                    if (!_entries[e].anchoredEnd || step.position == search.count)
+                        return _entries[e];
                 }
             }
 
-            var children = node.children;
+            bool hasChildren = trie.HasChildren(node);
+            char nodeLetter = trie.letters[node];
             ProfanityEntry found;
 
             // Left out vowels, never the first letter or half of a double vowel (coolie isn't cole)
-            if (children != null && search.tolerant && step.depth > 0)
+            if (hasChildren && search.tolerant && step.depth > 0)
             {
                 for (var v = 0; v < Vowels.Length; v++)
                 {
                     var vowel = Vowels[v];
+                    int skipped;
 
-                    if (vowel == node.letter || !children.TryGetValue(vowel, out var skipped))
+                    if (vowel == nodeLetter || (skipped = trie.Child(node, vowel)) == Trie.None)
                         continue;
 
-                    if (skipped.children != null && skipped.children.ContainsKey(vowel))
+                    if (trie.Child(skipped, vowel) != Trie.None)
                         continue;
 
                     var skip = step;
+                    skip.node = skipped;
                     skip.depth++;
                     skip.skipped++;
                     skip.justSkipped = true;
 
-                    found = Walk(skipped, skip, ref search);
+                    found = Walk(skip, ref search);
                     if (found != null)
                         return found;
                 }
@@ -802,11 +1075,13 @@ namespace PurrFanity
 
             var glyph = search.glyphs[step.position];
 
-            if (children != null)
+            if (hasChildren)
             {
-                if (children.TryGetValue(glyph.letter, out var next))
+                int next = trie.Child(node, glyph.letter);
+
+                if (next != Trie.None)
                 {
-                    found = Walk(next, Advance(step, glyph.letter, glyph, search.count), ref search);
+                    found = Walk(Advance(step, next, glyph.letter, glyph, search.count), ref search);
                     if (found != null)
                         return found;
                 }
@@ -817,25 +1092,47 @@ namespace PurrFanity
                 {
                     for (var i = 0; i < alternates.Length; i++)
                     {
-                        if (!children.TryGetValue(alternates[i], out next))
+                        if ((next = trie.Child(node, alternates[i])) == Trie.None)
                             continue;
 
-                        found = Walk(next, Advance(step, alternates[i], glyph, search.count), ref search);
+                        found = Walk(Advance(step, next, alternates[i], glyph, search.count), ref search);
                         if (found != null)
                             return found;
                     }
                 }
             }
 
-            if (search.tolerant && glyph.run >= 2 && glyph.letter == node.letter)
+            if (!search.tolerant || step.depth == 0)
+                return null;
+
+            // Stretched letters, also when a symbol does the stretching: fuuuck, fa4g, f@@g
+            if (!step.justSkipped && step.position > 0 && Reads(glyph, nodeLetter) && Reads(search.glyphs[step.position - 1], nodeLetter))
             {
                 var stay = step;
                 stay.position++;
-                stay.justSkipped = false;
-                return Walk(node, stay, ref search);
+                found = Walk(stay, ref search);
+                if (found != null)
+                    return found;
+            }
+
+            // A symbol stuck in between letters: fu|ck, sh$it
+            if (glyph.filler)
+            {
+                var past = step;
+                past.position++;
+                past.justSkipped = false;
+                return Walk(past, ref search);
             }
 
             return null;
+        }
+
+        private static bool Reads(Glyph glyph, char letter)
+        {
+            if (glyph.letter == letter)
+                return true;
+
+            return glyph.alternates != null && !char.IsLetter(glyph.letter) && glyph.alternates.IndexOf(letter) >= 0;
         }
 
         // A typed vowel means a real word (batch, morn), except a last one (ngga)...
@@ -844,12 +1141,13 @@ namespace PurrFanity
             return step.skipped == 0 || (!step.typedVowel && step.depth >= SkipMinWord && step.depth - step.skipped >= SkipMinTyped);
         }
 
-        private static Step Advance(Step step, char reading, Glyph glyph, int count)
+        private static Step Advance(Step step, int node, char reading, Glyph glyph, int count)
         {
             // A digit standing in for a vowel is still evasion: b4strd
             if (step.position + 1 < count && char.IsLetter(glyph.letter) && Vowels.IndexOf(reading) >= 0)
                 step.typedVowel = true;
 
+            step.node = node;
             step.position++;
             step.depth++;
             step.justSkipped = false;

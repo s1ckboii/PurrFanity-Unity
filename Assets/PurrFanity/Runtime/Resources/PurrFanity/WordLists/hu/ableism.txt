@@ -7,8 +7,9 @@ retardált
 retardáltak
 retardáltat
 *retardált*
-fogyi
-fogyik
+# fogyi is also diet slang (fogyikúra), so only as an insult
+te fogyi
+te fogyatékos
 debil
 debilek
 debilis
