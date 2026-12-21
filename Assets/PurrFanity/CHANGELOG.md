@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.3.5] - 2026-12-14
+## [0.3.5] - 2026-12-21
 
 ### Added
 - Regions: a language can have region folders next to its shared one (`en-US`, `en-GB`, `en-AU`, `es-ES`), for words that are fine in one region and filtered in another. `en-GB` loads `en` and `en-GB`, plain `en` loads every region. See [Regions](Documentation~/WordLists.md#regions).
