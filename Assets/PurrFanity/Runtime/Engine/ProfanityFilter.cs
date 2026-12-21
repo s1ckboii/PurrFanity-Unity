@@ -49,6 +49,7 @@ namespace PurrFanity
             public readonly List<ProfanityMatch> matches = new List<ProfanityMatch>(8);
             public readonly List<Undecided> undecided = new List<Undecided>(4);
             public readonly StringBuilder builder = new StringBuilder(128);
+            public uint sender;
         }
 
         [ThreadStatic] private static Scratch _scratch;
@@ -160,7 +161,7 @@ namespace PurrFanity
             {
                 var match = matches[i];
                 builder.Append(text, position, match.index - position);
-                AppendReplacement(builder, text, match, forcedAction ?? _settings.GetAction(match.category));
+                AppendReplacement(builder, text, scratch, match, forcedAction ?? _settings.GetAction(match.category));
                 position = match.index + match.length;
             }
 
@@ -168,16 +169,18 @@ namespace PurrFanity
             return builder.ToString();
         }
 
-        private void AppendReplacement(StringBuilder builder, string text, ProfanityMatch match, ProfanityAction action)
+        private void AppendReplacement(StringBuilder builder, string text, Scratch scratch, ProfanityMatch match, ProfanityAction action)
         {
             string[] pool = null;
 
+            var entry = Chosen(text, scratch, match);
+
             if (action == ProfanityAction.ReplaceSimilar)
-                pool = match.replacements;
+                pool = entry != null ? entry.replacements : match.replacements;
 
             // No similar word listed, a silly one is better than **** - might change later (watch this stay like this for a decade)
             if (action == ProfanityAction.ReplaceSilly || (action == ProfanityAction.ReplaceSimilar && IsEmpty(pool)))
-                pool = IsEmpty(_settings.SillyWords) ? ProfanityFilterSettings.defaultSillyWords : _settings.SillyWords;
+                pool = SillyPool(entry != null ? entry.language : match.languageBit, scratch);
 
             if (IsEmpty(pool))
             {
@@ -296,10 +299,114 @@ namespace PurrFanity
             return pool == null || pool.Length == 0;
         }
 
+        // Same word listed in several languages (idióta in hu, idiota in es): the one of the language it's used in,
+        // then English, then the first language loaded
+        private ProfanityEntry Chosen(string text, Scratch scratch, ProfanityMatch match)
+        {
+            var entry = match.entry;
+
+            if (entry == null || entry.sibling == null)
+                return entry;
+
+            var chosen = Pick(entry, UsedLanguage(text, scratch, match, entry));
+
+            if (chosen == null && scratch.sender != 0)
+                chosen = Pick(entry, scratch.sender);
+
+            if (chosen == null)
+                chosen = Pick(entry, _dictionary.FindLanguage("en"));
+
+            return chosen ?? entry;
+        }
+
+        private string[] SillyPool(uint language, Scratch scratch)
+        {
+            if (language == 0)
+                language = scratch.sender;
+
+            var code = _dictionary.LanguageCode(language);
+            var pool = _settings.SillyWordsOf(code);
+
+            if (IsEmpty(pool))
+                pool = _settings.SillyWords;
+
+            if (IsEmpty(pool))
+                pool = _dictionary.SillyWords(language);
+
+            if (IsEmpty(pool))
+                pool = _dictionary.SillyWords(_dictionary.FindLanguage("en"));
+
+            return IsEmpty(pool) ? ProfanityFilterSettings.defaultSillyWords : pool;
+        }
+
+        private static ProfanityEntry Pick(ProfanityEntry entry, uint language)
+        {
+            if (language == 0)
+                return null;
+
+            for (var candidate = entry; candidate != null; candidate = candidate.sibling)
+            {
+                if (candidate.language == language)
+                    return candidate;
+            }
+
+            return null;
+        }
+
+        private uint UsedLanguage(string text, Scratch scratch, ProfanityMatch match, ProfanityEntry entry)
+        {
+            if (match.token < 0)
+                return 0;
+
+            var tokens = scratch.tokens;
+            var token = tokens[match.token];
+            uint letters = _dictionary.LetterLanguages(text, token.coreStart, token.coreEnd);
+            int first = Math.Max(0, match.token - ContextWords);
+            int last = Math.Min(tokens.Count - 1, match.token + ContextWords);
+            uint best = 0;
+            int bestScore = 0;
+            bool tied = false;
+
+            for (var candidate = entry; candidate != null; candidate = candidate.sibling)
+            {
+                uint language = candidate.language;
+
+                // ő is Hungarian, ñ is Spanish
+                if (letters != 0 && (letters & language) == 0)
+                    continue;
+
+                int score = 0;
+
+                for (var t = first; t <= last; t++)
+                {
+                    if (t == match.token)
+                        continue;
+
+                    uint languages = TokenLanguages(text, scratch, t);
+
+                    if (languages != ProfanityDictionary.AnyLanguage && (languages & language) != 0)
+                        score++;
+                }
+
+                if (score > bestScore)
+                {
+                    best = language;
+                    bestScore = score;
+                    tied = false;
+                }
+                else if (score == bestScore && score > 0)
+                    tied = true;
+            }
+
+            return tied ? 0 : best;
+        }
+
         private const int MaxSpelled = 16;
 
         private void FindMatches(string text, Scratch scratch, bool firstOnly, string language)
         {
+            scratch.sender = _dictionary.FindLanguage(language);
+
             var tokens = scratch.tokens;
             var matches = scratch.matches;
             var undecided = scratch.undecided;

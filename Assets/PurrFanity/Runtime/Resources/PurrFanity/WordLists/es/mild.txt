@@ -1,0 +1,42 @@
+# Replacements keep the word's gender and number, so the sentence still reads right
+maldito => condenado
+maldita => condenada
+malditos => condenados
+malditas => condenadas
+maldición => caramba
+maldicion => caramba
+maldita sea => caramba
+carajo => caramba
+al carajo => al cuerno
+vete al carajo => vete a paseo
+puñeta => porra
+puñetas => porras
+cagar => fastidiar
+cagaste => fastidiaste
+cagué => fastidié
+cague => fastidie
+cagó => fastidió
+cagamos => fastidiamos
+cagaron => fastidiaron
+la cagaste => la fastidiaste
+la cagué => la fastidié
+la cagamos => la fastidiamos
+cagada => pifia
+cagadas => pifias
+cagado
+cagando
+cagón => gallina
+cagona => gallina
+cagones => gallinas
+cagonas => gallinas
+me cago en => me cachis en
+me cagué en => me cachis en
+culo => trasero
+culos => traseros
+culito => trasero
+culazo => trasero
+culón
+culona
+a tomar por culo => a paseo
+puta madre => madre mía
+de puta madre => de maravilla

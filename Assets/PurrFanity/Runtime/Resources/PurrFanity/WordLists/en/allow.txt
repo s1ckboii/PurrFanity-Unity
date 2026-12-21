@@ -68,6 +68,11 @@ horses hit
 cream pie
 red skin
 deep throat
+# Phrases a region's word is fine in
+fanny pack
+fanny packs
+shag carpet
+shag rug
 # Hungarian words the English lists would catch
 faggyú
 faggyút

@@ -28,7 +28,13 @@ namespace PurrFanity
         /// </summary>
         public string MaskSymbols { get; set; } = defaultMaskSymbols;
         public const string defaultMaskSymbols = "@#$%&!";
-        public string[] SillyWords { get; set; } = defaultSillyWords;
+
+        /// <summary>
+        /// Silly words for every language, over the built-in silly.txt files. Null uses the built-in ones.
+        /// </summary>
+        public string[] SillyWords { get; set; }
+
+        private readonly Dictionary<string, string[]> _sillyByLanguage = new Dictionary<string, string[]>();
 
         /// <summary>
         /// Sees through tricks like sh1t, shiiit and s h i t.
@@ -39,6 +45,59 @@ namespace PurrFanity
         /// Decides words fine in one loaded language but filtered in another, when nothing else does. Empty filters them.
         /// </summary>
         public string FallbackLanguage { get; set; }
+
+        /// <summary>
+        /// Silly words for one language, over its built-in silly.txt. Null or empty language sets <see cref="SillyWords"/>.
+        /// </summary>
+        public void SetSillyWords(string language, string[] words)
+        {
+            var code = Code(language);
+
+            if (code == null)
+                SillyWords = words;
+            else if (words == null || words.Length == 0)
+                _sillyByLanguage.Remove(code);
+            else
+                _sillyByLanguage[code] = words;
+        }
+
+        /// <summary>
+        /// Silly words set for one language, null when it has none of its own.
+        /// </summary>
+        public string[] GetSillyWords(string language)
+        {
+            var code = Code(language);
+
+            if (code == null)
+                return SillyWords;
+
+            return _sillyByLanguage.TryGetValue(code, out var words) ? words : null;
+        }
+
+        // Code already normalized by the dictionary, so nothing is allocated while filtering
+        internal string[] SillyWordsOf(string code)
+        {
+            return code != null && _sillyByLanguage.Count > 0 && _sillyByLanguage.TryGetValue(code, out var words) ? words : null;
+        }
+
+        public void ClearSillyWords()
+        {
+            SillyWords = null;
+            _sillyByLanguage.Clear();
+        }
+
+        // en-US is en
+        private static string Code(string language)
+        {
+            if (string.IsNullOrWhiteSpace(language))
+                return null;
+
+            language = language.Trim();
+            int cut = language.IndexOfAny(_regionSeparators);
+            return (cut > 0 ? language.Substring(0, cut) : language).ToLowerInvariant();
+        }
+
+        private static readonly char[] _regionSeparators = { '-', '_', ' ' };
 
         public void SetCategoryAction(ProfanityCategory category, ProfanityAction categoryAction)
         {

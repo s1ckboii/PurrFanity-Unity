@@ -21,8 +21,9 @@ namespace PurrFanity.Editor
                 return;
             }
 
-            var none = ((LanguageAttribute)attribute).None;
-            var codes = new List<string>(Codes());
+            var language = (LanguageAttribute)attribute;
+            var none = language.None;
+            var codes = Shown(language.Regions);
 
             if (none != null)
                 codes.Insert(0, string.Empty);
@@ -36,7 +37,7 @@ namespace PurrFanity.Editor
             var names = new GUIContent[codes.Count];
 
             for (var i = 0; i < codes.Count; i++)
-                names[i] = new GUIContent(codes[i].Length == 0 ? none ?? "None" : Name(codes[i]));
+                names[i] = new GUIContent(codes[i].Length == 0 ? none ?? "None" : Label(codes[i], language.Regions));
 
             EditorGUI.BeginProperty(position, label, property);
             int picked = EditorGUI.Popup(position, label, codes.IndexOf(current), names);
@@ -80,6 +81,58 @@ namespace PurrFanity.Editor
             }
 
             return new List<string>(codes);
+        }
+
+        // Regions with the languages that have none (en-GB, de), or only languages (en, de)
+        private static List<string> Shown(bool regions)
+        {
+            var all = Codes();
+            var shown = new List<string>(all.Count);
+
+            for (var i = 0; i < all.Count; i++)
+            {
+                var code = all[i];
+
+                if (regions ? HasRegions(code, all) : code.IndexOf('-') > 0)
+                    continue;
+
+                shown.Add(code);
+            }
+
+            // A region whose language has no folder of its own still gives its language
+            if (!regions)
+            {
+                for (var i = 0; i < all.Count; i++)
+                {
+                    int dash = all[i].IndexOf('-');
+
+                    if (dash > 0 && !shown.Contains(all[i].Substring(0, dash)))
+                        shown.Add(all[i].Substring(0, dash));
+                }
+            }
+
+            return shown;
+        }
+
+        private static bool HasRegions(string code, List<string> all)
+        {
+            if (code.IndexOf('-') >= 0)
+                return false;
+
+            for (var i = 0; i < all.Count; i++)
+            {
+                if (all[i].Length > code.Length && all[i][code.Length] == '-' && all[i].StartsWith(code, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        // A language with regions picked as a whole loads all of them
+        private static string Label(string code, bool regions)
+        {
+            var name = Name(code);
+            return regions && HasRegions(code, Codes()) ? name.Replace($"({code})", $"(all regions, {code})") : name;
         }
 
         private static void Forget()

@@ -22,3 +22,6 @@ spastische
 spastischer
 spastisches
 spastischen
+# German words that read as Spanish ones, settled by the words around them
+vergaß
+vergass

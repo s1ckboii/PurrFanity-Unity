@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace PurrFanity
 {
@@ -8,13 +9,23 @@ namespace PurrFanity
     /// What gets filtered and how.
     /// </summary>
     [CreateAssetMenu(menuName = "PurrNet/PurrFanity/Profile", fileName = "PurrFanity Profile", order = -200)]
-    public class ProfanityProfile : ScriptableObject
+    public class ProfanityProfile : ScriptableObject, ISerializationCallbackReceiver
     {
         [Serializable]
         public struct CategoryAction
         {
             public ProfanityCategory category;
             public ProfanityAction action;
+        }
+
+        [Serializable]
+        public struct LanguageSillyWords
+        {
+            [Tooltip("Any uses them for every language.")]
+            [Language("Any")]
+            public string language;
+            
+            public string[] words;
         }
 
         private static readonly ProfanityCategory[] _builtInCategories =
@@ -30,6 +41,8 @@ namespace PurrFanity
 
         private const string AllowFile = "allow";
         private const string CommonFile = "common";
+        private const string SillyFile = "silly";
+        private const string RegionsFile = "regions";
 
         // A built-in list file read for a rebuild, dropped right after
         private struct ListFile
@@ -44,16 +57,20 @@ namespace PurrFanity
 
         private const int AllowKind = -1;
         private const int CommonKind = -2;
+        private const int SillyKind = -3;
 
         // Reused by every rebuild, emptied after each
         private static readonly List<ListFile> _listFiles = new List<ListFile>(32);
 
+        // Folders read for this rebuild, so en-US and en-GB load en once
+        private static readonly HashSet<string> _loadedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         [Tooltip("Off lets all text through unchanged, for things like a streamer mode toggle.")]
         [SerializeField] private bool _enabled = true;
 
-        [Tooltip("Built-in languages to load. Anyone is welcome to contribute more word lists!")]
-        [Language]
-        [SerializeField] private string[] _languages = { "en", "hu", "de" };
+        [Tooltip("Built-in languages to load. A region (en-GB) also loads the words its language shares. Anyone is welcome to contribute more word lists!")]
+        [Language(regions: true)]
+        [SerializeField] private string[] _languages = { "en-US", "en-GB", "en-AU", "hu", "de", "es-ES" };
 
         [Tooltip("Decides words fine in one loaded language but filtered in another (asz, ass) when the message doesn't tell. None filters them.")]
         [Language("None")]
@@ -75,8 +92,12 @@ namespace PurrFanity
         [Tooltip("The characters the Symbols style cycles through.")]
         [SerializeField] private string _maskSymbols = ProfanityFilterSettings.defaultMaskSymbols;
 
-        [Tooltip("The words Replace Silly picks from.")]
-        [SerializeField] private string[] _sillyWords = (string[])ProfanityFilterSettings.defaultSillyWords.Clone();
+        [Tooltip("Your own words for Replace Silly. A language left out uses its built-in silly.txt.")]
+        [SerializeField] private LanguageSillyWords[] _customSillyWords = Array.Empty<LanguageSillyWords>();
+
+        // Before 0.3.5 the silly words were one list here, moved into _customSillyWords on load
+        [FormerlySerializedAs("_sillyWords")]
+        [SerializeField, HideInInspector] private string[] _oldSillyWords;
 
         [Tooltip("Sees through tricks like sh1t, shiiit and s h i t.")]
         [SerializeField] private bool _detectEvasion = true;
@@ -200,14 +221,69 @@ namespace PurrFanity
             }
         }
 
+        /// <summary>
+        /// Your own silly words for every language, over the built-in silly.txt files. Empty uses the built-in ones.
+        /// </summary>
         public string[] SillyWords
         {
-            get => _sillyWords;
-            set
+            get => GetSillyWords(null) ?? Array.Empty<string>();
+            set => SetSillyWords(null, value);
+        }
+
+        public IReadOnlyList<LanguageSillyWords> SillyWordSets => _customSillyWords;
+
+        /// <summary>
+        /// Your own silly words for one language, null when it uses its built-in ones. No language is every language.
+        /// </summary>
+        public string[] GetSillyWords(string language)
+        {
+            int index = FindSillyWords(language);
+            return index >= 0 ? _customSillyWords[index].words : null;
+        }
+
+        /// <summary>
+        /// Sets your own silly words for one language, or for every language with none. Empty goes back to the built-in ones.
+        /// </summary>
+        public void SetSillyWords(string language, params string[] words)
+        {
+            language = language?.Trim() ?? string.Empty;
+            int index = FindSillyWords(language);
+            _customSillyWords ??= Array.Empty<LanguageSillyWords>();
+
+            if (words == null || words.Length == 0)
             {
-                _sillyWords = value;
-                Invalidate();
+                if (index >= 0)
+                {
+                    var list = new List<LanguageSillyWords>(_customSillyWords);
+                    list.RemoveAt(index);
+                    _customSillyWords = list.ToArray();
+                }
             }
+            else if (index >= 0)
+                _customSillyWords[index].words = words;
+            else
+            {
+                Array.Resize(ref _customSillyWords, _customSillyWords.Length + 1);
+                _customSillyWords[_customSillyWords.Length - 1] = new LanguageSillyWords { language = language, words = words };
+            }
+
+            Invalidate();
+        }
+
+        private int FindSillyWords(string language)
+        {
+            language = language?.Trim() ?? string.Empty;
+
+            if (_customSillyWords == null)
+                return -1;
+
+            for (var i = 0; i < _customSillyWords.Length; i++)
+            {
+                if (string.Equals(_customSillyWords[i].language?.Trim() ?? string.Empty, language, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+
+            return -1;
         }
 
         public IReadOnlyList<ProfanityWordList> CustomLists => _customLists;
@@ -283,6 +359,7 @@ namespace PurrFanity
         public void Rebuild()
         {
             var dictionary = new ProfanityDictionary();
+            _loadedFolders.Clear();
 
             if (_languages != null)
             {
@@ -311,9 +388,16 @@ namespace PurrFanity
                 MaskStyle = _maskStyle,
                 MaskSymbols = string.IsNullOrEmpty(_maskSymbols) ? ProfanityFilterSettings.defaultMaskSymbols : _maskSymbols,
                 DetectEvasion = _detectEvasion,
-                SillyWords = _sillyWords,
                 FallbackLanguage = _fallbackLanguage
             };
+
+            for (var i = 0; i < (_customSillyWords?.Length ?? 0); i++)
+            {
+                var set = _customSillyWords[i];
+
+                if (set.words != null && set.words.Length > 0)
+                    settings.SetSillyWords(set.language, set.words);
+            }
 
             for (var i = 0; i < _categoryActions.Length; i++)
             {
@@ -332,13 +416,52 @@ namespace PurrFanity
             _builtVersion = ProfanityWordList.changeCount;
         }
 
-        private void FindLanguage(string language)
+        // en-GB loads en and en-GB, plain en loads en and every region in its regions.txt
+        private void FindLanguage(string code)
         {
-            if (string.IsNullOrWhiteSpace(language))
+            if (string.IsNullOrWhiteSpace(code))
                 return;
 
-            language = language.Trim();
-            var folder = $"{PurrFanity.ResourcesFolder}/WordLists/{language}/";
+            code = code.Trim();
+            int dash = code.IndexOf('-');
+            var language = dash > 0 ? code.Substring(0, dash) : code;
+            bool found = LoadFolder(language);
+
+            if (dash > 0)
+                found = LoadFolder(code);
+            else
+                LoadRegions(language);
+
+            if (!found)
+                Debug.LogWarning($"[PurrFanity] No word lists found for language '{code}' (looked in Resources/{PurrFanity.ResourcesFolder}/WordLists/{code}/).", this);
+        }
+
+        private void LoadRegions(string language)
+        {
+            var asset = Resources.Load<TextAsset>(Folder(language) + RegionsFile);
+
+            if (!asset)
+                return;
+
+            var lines = asset.text.Split('\n');
+            Release(asset);
+
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var region = lines[i].Trim();
+
+                if (region.Length > 0 && region[0] != '#')
+                    LoadFolder(region);
+            }
+        }
+
+        // False when the folder has no lists
+        private bool LoadFolder(string name)
+        {
+            if (!_loadedFolders.Add(name))
+                return true;
+
+            var folder = Folder(name);
             bool foundAny = false;
 
             for (var i = 0; i < _builtInCategories.Length; i++)
@@ -351,25 +474,30 @@ namespace PurrFanity
                 foundAny = true;
 
                 if ((_categories & _builtInCategories[i]) != 0)
-                    AddListFile(asset, language, i);
+                    AddListFile(asset, name, i);
                 else
                     Release(asset);
             }
 
-            var allow = Resources.Load<TextAsset>(folder + AllowFile);
+            foundAny |= Load(folder + AllowFile, name, AllowKind);
+            foundAny |= Load(folder + CommonFile, name, CommonKind);
+            foundAny |= Load(folder + SillyFile, name, SillyKind);
+            return foundAny;
+        }
 
-            if (allow)
-                AddListFile(allow, language, AllowKind);
+        private static bool Load(string path, string language, int kind)
+        {
+            var asset = Resources.Load<TextAsset>(path);
 
-            var common = Resources.Load<TextAsset>(folder + CommonFile);
+            if (asset)
+                AddListFile(asset, language, kind);
 
-            if (common)
-                AddListFile(common, language, CommonKind);
+            return asset;
+        }
 
-            if (!foundAny)
-            {
-                Debug.LogWarning($"[PurrFanity] No word lists found for language '{language}' (looked in Resources/{folder}).", this);
-            }
+        private static string Folder(string name)
+        {
+            return $"{PurrFanity.ResourcesFolder}/WordLists/{name}/";
         }
 
         private static void AddListFile(TextAsset asset, string language, int kind)
@@ -394,7 +522,7 @@ namespace PurrFanity
                     common += length;
                 else if (file.kind == AllowKind)
                     allowed += length;
-                else
+                else if (file.kind != SillyKind)
                     words += length;
             }
 
@@ -408,6 +536,8 @@ namespace PurrFanity
                     WordListParser.ParseCommon(file.text, dictionary, file.language);
                 else if (file.kind == AllowKind)
                     WordListParser.ParseAllowed(file.text, dictionary, file.language);
+                else if (file.kind == SillyKind)
+                    WordListParser.ParseSilly(file.text, dictionary, file.language);
                 else
                     WordListParser.Parse(file.text, _builtInCategories[file.kind], dictionary, file.language);
 
@@ -427,6 +557,66 @@ namespace PurrFanity
         private void OnValidate()
         {
             Invalidate();
+        }
+
+        public void OnBeforeSerialize()
+        {
+        }
+
+        // The old single list becomes the words for every language, unless its still the old default
+        public void OnAfterDeserialize()
+        {
+            SplitEnglish();
+
+            if (_oldSillyWords == null || _oldSillyWords.Length == 0)
+                return;
+            _customSillyWords ??= Array.Empty<LanguageSillyWords>();
+
+            if (!SameWords(_oldSillyWords, ProfanityFilterSettings.defaultSillyWords) && FindSillyWords(null) < 0)
+            {
+                Array.Resize(ref _customSillyWords, _customSillyWords.Length + 1);
+                _customSillyWords[_customSillyWords.Length - 1] = new LanguageSillyWords { language = string.Empty, words = _oldSillyWords };
+            }
+
+            _oldSillyWords = null;
+        }
+
+        // Before 0.3.5 English was one folder, en. Removing this later
+        private static readonly string[] _englishRegions = { "en-US", "en-GB", "en-AU" };
+
+        private void SplitEnglish()
+        {
+            if (_languages == null || Array.IndexOf(_languages, "en") < 0)
+                return;
+
+            var codes = new List<string>(_languages.Length + 2);
+
+            foreach (var code in _languages)
+            {
+                var add = code == "en" ? _englishRegions : new[] { code };
+
+                foreach (var c in add)
+                {
+                    if (!codes.Contains(c))
+                        codes.Add(c);
+                }
+            }
+
+            _languages = codes.ToArray();
+        }
+
+        private static bool SameWords(string[] a, string[] b)
+        {
+            if (a.Length != b.Length)
+                return false;
+
+            for (var i = 0; i < a.Length; i++)
+            {
+                if (a[i] != b[i])
+                    return false;
+            }
+
+            return true;
         }
     }
 }

@@ -1,0 +1,3 @@
+# A flower bud elsewhere
+capullo => memo
+capullos => memos

@@ -1,0 +1,87 @@
+mierda => miércoles
+mierdas => miércoles
+de mierda => de pacotilla
+una mierda => un pimiento
+me importa una mierda => me importa un pimiento
+me importa un carajo => me importa un pimiento
+me importa un coño => me importa un pimiento
+me la suda => me da igual
+me la pela => me da igual
+vete a la mierda => vete a freír espárragos
+idos a la mierda => id a freír espárragos
+iros a la mierda => id a freír espárragos
+a la mierda => al cuerno
+# Any word with these in it: mierdoso, comemierda, cojonudo, acojonado, encabronado
+*mierd*
+*cojon*
+*cabron*
+cojones => narices
+los cojones => las narices
+hasta los cojones => hasta las narices
+cabrón => canalla
+cabron => canalla
+cabrona => bruja
+cabrones => canallas
+cabronas => brujas
+joder => jolín
+jode => fastidia
+jodes => fastidias
+jodemos => fastidiamos
+joden => fastidian
+jodo => fastidio
+jodió => fastidió
+jodio => fastidió
+jodiste => fastidiaste
+jodan => fastidien
+jodas => fastidies
+jódete => fastídiate
+jodete => fastídiate
+jodeos => fastidiaos
+que te jodan => que te zurzan
+que les jodan => que les zurzan
+joder*
+jodido => fastidiado
+jodida => fastidiada
+jodidos => fastidiados
+jodidas => fastidiadas
+*jodid*
+jodidamente
+jodiendo => fastidiando
+jodienda
+coño => caray
+coños => caray
+coñazo => rollo
+coñazos => rollos
+puta => rayos
+puto => condenado
+putos => condenados
+putas => condenadas
+putita
+putitas
+putito
+putitos
+putón
+putona
+putazo
+putazos
+putada => faena
+putadas => faenas
+putear
+puteada
+puteado
+putero
+puteros
+putera
+hijo de puta => hijo de su madre
+hija de puta => hija de su madre
+hijos de puta => hijos de su madre
+hijas de puta => hijas de su madre
+hijo de perra => hijo de su madre
+hija de perra => hija de su madre
+hijos de perra => hijos de su madre
+hijoputa
+hijoputas
+*hijoput*
+hdp
+chupapollas
+comepollas

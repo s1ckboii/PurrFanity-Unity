@@ -1,0 +1,4 @@
+# Regions plain en loads
+en-GB
+en-US
+en-AU

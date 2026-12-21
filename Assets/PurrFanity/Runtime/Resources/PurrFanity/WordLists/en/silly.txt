@@ -1,0 +1,10 @@
+# Replace Silly picks from these, in the filtered word's language
+meow
+purr
+pebbles
+hiss
+nya
+floof
+whiskers
+paws
+maomao

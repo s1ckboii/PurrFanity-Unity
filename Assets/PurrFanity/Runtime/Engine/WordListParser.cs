@@ -11,7 +11,8 @@ namespace PurrFanity
         {
             Words,
             Common,
-            Allowed
+            Allowed,
+            Silly
         }
 
         /// <summary>
@@ -38,6 +39,14 @@ namespace PurrFanity
         public static int ParseAllowed(string text, ProfanityDictionary dictionary, string language = null)
         {
             return Read(text, Kind.Allowed, ProfanityCategory.None, dictionary, language);
+        }
+
+        /// <summary>
+        /// Reads a silly.txt, one word or short phrase per line, for Replace Silly.
+        /// </summary>
+        public static int ParseSilly(string text, ProfanityDictionary dictionary, string language)
+        {
+            return Read(text, Kind.Silly, ProfanityCategory.None, dictionary, language);
         }
 
         private static int Read(string text, Kind kind, ProfanityCategory category, ProfanityDictionary dictionary, string language)
@@ -74,6 +83,11 @@ namespace PurrFanity
 
                     case Kind.Allowed:
                         dictionary.Allow(text, start, end, language);
+                        added++;
+                        break;
+
+                    case Kind.Silly:
+                        dictionary.AddSilly(text, start, end, language);
                         added++;
                         break;
 

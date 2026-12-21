@@ -29,6 +29,7 @@ namespace PurrFanity
         internal readonly uint languageBit;
         internal readonly bool special;
         internal readonly int token;
+        internal readonly ProfanityEntry entry;
 
         internal ProfanityMatch(int index, int length, ProfanityEntry entry, int token = -1)
         {
@@ -41,6 +42,7 @@ namespace PurrFanity
             replacements = entry.replacements;
             languageBit = entry.language;
             special = entry.special;
+            this.entry = entry;
         }
     }
 

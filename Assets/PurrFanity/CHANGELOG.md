@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.3.5] - 2026-12-14
+
+### Added
+- Regions: a language can have region folders next to its shared one (`en-US`, `en-GB`, `en-AU`, `es-ES`), for words that are fine in one region and filtered in another. `en-GB` loads `en` and `en-GB`, plain `en` loads every region. See [Regions](Documentation~/WordLists.md#regions).
+- `en-GB`, `en-AU`: `bloody` and `bugger` (now only filtered there), `fanny`, `shag` and `slag`. `pissed` becomes `sloshed` there. `fag break` and `fag end` are allowed in `en-GB`.
+- `en-US`: `tramp` (now only filtered there). `pissed` still becomes `ticked` there.
+- `en`: `pissed off` becomes `ticked off`. `fanny pack` and `shag carpet` are allowed.
+- Spanish (`es`) word lists, with Spain (`es-ES`) as its first region. Replace Similar words keep the gender and number of the original (`estúpida` becomes `boba`, `malditas` becomes `condenadas`).
+- Finnish (`fi`) word lists by [Hamunii](https://github.com/hamunii), still in progress: swearing, sexual terms and insults so far. New profiles don't load it yet, add `fi` to Languages to try it.
+- `silly.txt` for each language: Replace Silly picks words in the filtered word's language (`qué minino`, `ezt a cica`).
+- CREDITS.md, for the people who helped.
+- Custom Silly Words on profiles, for every language or for one. `ProfanityProfile.SetSillyWords`, `GetSillyWords`, `ProfanityFilterSettings.SetSillyWords`, `GetSillyWords`, `ClearSillyWords`, `ProfanityDictionary.AddSilly`, `GetSillyWords` and `WordListParser.ParseSilly`.
+
+### Changed
+- New profiles load `en-US`, `en-GB`, `en-AU`, `hu`, `de` and `es-ES`. Existing profiles get `en` swapped for `en-US`, `en-GB` and `en-AU` when loaded, and need `es-ES` added.
+- The Languages list shows regions in place of a language that has them. Fallback Language, Custom Silly Words and Word Lists show only languages, a region counts as its language there.
+- A word listed in more than one language takes its replacement from the language it's used in, then the sender's language, then English, then the first language loaded (`eres una idiota` becomes `eres una papanatas`, `idióta vagy` stays `buta vagy`).
+- `ProfanityFilterSettings.SillyWords` is empty by default and, when set, is used for every language over the built-in `silly.txt` files.
+- The profile's Silly Words list is now Custom Silly Words. A list that was changed from the old default is kept as the words for every language, the untouched default is dropped so the built-in `silly.txt` files are used.
+- Look-alikes: `vergaß` in `de`, `külön`, `Marika`, `kono` and `KTM` in `es` are decided by the words around them or allowed.
+
+### Fixed
+- A longer entry is used over a shorter wildcard, so `das Arschloch` becomes `das Ekel` (it got a silly word because `arsch*` matched first).
+- `de`: `Ärsche` wasn't filtered.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

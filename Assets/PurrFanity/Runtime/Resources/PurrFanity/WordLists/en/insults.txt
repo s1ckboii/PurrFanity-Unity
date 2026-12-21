@@ -33,7 +33,6 @@ hoe
 hoes
 thot
 thots
-tramp
 fatass
 fatso
 lardass

@@ -1,0 +1,2 @@
+# pissed is drunk in en-GB and en-AU
+pissed => ticked

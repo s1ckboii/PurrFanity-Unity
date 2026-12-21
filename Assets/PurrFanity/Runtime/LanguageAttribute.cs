@@ -8,9 +8,13 @@ namespace PurrFanity
         // Label of the empty choice, null when there's none
         public string None { get; }
 
-        public LanguageAttribute(string none = null)
+        // Lists regions (en-GB, en-US) in place of the language they share
+        public bool Regions { get; }
+
+        public LanguageAttribute(string none = null, bool regions = false)
         {
             None = none;
+            Regions = regions;
         }
     }
 }

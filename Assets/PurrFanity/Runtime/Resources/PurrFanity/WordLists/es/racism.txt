@@ -1,0 +1,18 @@
+# negro is the everyday word for black, only its insult forms are listed
+negrata
+negratas
+maldito negro
+negro asqueroso
+negra asquerosa
+sucio negro
+sudaca
+sudacas
+moraco
+moracos
+chino cochino
+judío asqueroso
+judío sucio
+judio asqueroso
+puto judío
+puto judio
+# gitano is left out, it's the ordinary word and the one Roma use themselves

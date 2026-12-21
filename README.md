@@ -13,11 +13,25 @@ string clean = PurrFanity.Filter("what the hell");   // "what the ****"
 - **One attribute.** Put `[PurrFiltered]` on a string parameter and it's filtered before the method runs. On PurrNet RPCs that's on the receiving side.
 - **Hard to dodge.** Sees through `sh1t`, `$hit`, `fvck`, `shìt`, `shiit`, `fa4g`, `fu|ck`, `f|_|ck`, `ꜰᴜᴄᴋ`, `btch`, `s h i t`, `fu ck` and `5_h1__t`, without flagging `class`, `assassin` or `Scunthorpe`.
 - **Your own words.** Add word list assets, or allow words the built-in lists filter.
-- **Several languages at once.** English, Hungarian and German ship built in. Mixed messages just work, and a word that's fine in one language but filtered in another (`asz` is Hungarian for ace and an English dodge of `ass`) is read in the language of the words around it.
+- **Several languages at once.** English, Hungarian, German and Spanish ship built in, Finnish is on its way. Mixed messages just work, and a word that's fine in one language but filtered in another (`asz` is Hungarian for ace and an English dodge of `ass`) is read in the language of the words around it.
 - **Works anywhere.** Made for PurrNet, but the filter needs no networking library at all. Use it for chat, player names, lobby titles, in any Unity project.
 - **No garbage on clean text.** Most messages are clean, and checking them allocates nothing.
 
-English (`en`), Hungarian (`hu`) and German (`de`) ship built in, and new profiles load all three. Other languages are a folder of text files away, see [Adding a language](#adding-a-language).
+## Languages
+
+| Language | Code | Regions |
+|---|---|---|
+| English | `en` | `en-US`, `en-GB`, `en-AU` |
+| Hungarian | `hu` | - |
+| German | `de` | - |
+| Spanish | `es` | `es-ES` |
+| Finnish (in progress) | `fi` | - |
+
+New profiles load all of them except Finnish, which is still being written. Some words depend on where the player is from: `bloody` is swearing in the UK and Australia but ordinary in the US. Pick the regions your players are from in the profile's Languages. A region also loads the words its whole language shares, so `en-US` still filters all English swearing and only leaves out words that are fine there.
+
+Anywhere else a language is asked for (sender language, Fallback Language, Custom Silly Words, Word Lists), a region counts as its language: `en-GB` reads as `en`.
+
+Other languages are a folder of text files away, see [Adding a language](#adding-a-language).
 
 ## Installation
 
@@ -62,7 +76,7 @@ A profile decides what is filtered and how. The first time PurrFanity is in a pr
 | Setting | What it does |
 |---|---|
 | Enabled | Off lets all text through unchanged |
-| Languages | Which built-in languages to load, all of them by default (`en`, `hu`, `de`) |
+| Languages | Which built-in languages to load, all of them by default (`en-US`, `en-GB`, `en-AU`, `hu`, `de`, `es-ES`). A region also loads the words its language shares |
 | Fallback Language | Settles a word that's fine in one loaded language and filtered in another when nothing else does, see [Several languages](#several-languages) |
 | Categories | Which kinds of words are filtered |
 | Action | What happens to a filtered word |
@@ -70,7 +84,7 @@ A profile decides what is filtered and how. The first time PurrFanity is in a pr
 | Mask Style | How masked words look, see below |
 | Mask Character | The character used by Mask |
 | Mask Symbols | The characters the Symbols style cycles through |
-| Silly Words | The pool Replace Silly picks from |
+| Custom Silly Words | Your own words for Replace Silly, for every language (Any) or for one. A language left out uses its built-in `silly.txt` |
 | Detect Evasion | See through digits, symbols and look-alike letters (`fvck`, `azz`, `ƒuck`), symbols drawn as a letter (`\|_\|`, `\|<`) or stuck in between (`fu\|ck`), letters typed three or more times, left out vowels (`btch`), and letters split up by spaces or punctuation |
 | Custom Lists | Your own word lists |
 | Allowed Words | Words that are always fine, and phrases that are fine together |
@@ -106,6 +120,15 @@ With no profile at all, PurrFanity filters every English category with asterisks
 `Vowels` also hides digits and symbols standing in for letters (`sh1t` becomes `sh*t`). A word with nothing left to hide, like `fvck` with no vowels, falls back to `KeepEnds`.
 
 `ReplaceSimilar` uses the replacements written in the word list and falls back to a silly word for words that have none. If you'd rather mask those, give their categories their own action. Replacements keep the casing of what the player typed (`DAMN` becomes `DARN`).
+
+Silly words are picked in the filtered word's language: `what the meow`, `qué minino`, `ezt a cica`. Each built-in language has its own in `silly.txt`. Your own go in the profile's Custom Silly Words, or from code:
+
+```csharp
+profile.SillyWords = new[] { "bonk", "beep" };           // every language
+profile.SetSillyWords("es", "miau", "minino", "gatito");  // only Spanish words
+```
+
+For a word, its language's own words come first, then the ones for every language, then its `silly.txt`.
 
 ## The [PurrFiltered] attribute
 
@@ -245,6 +268,13 @@ nice asz lol               ->  nice *** lol
 kiss my ász                ->  kiss my ász
 ```
 
+A word listed in more than one language takes Replace Similar's replacement from the language it's used in, read from its letters and the words around it, then from the sender's language. When that doesn't tell, English is used, then the first language loaded:
+
+```
+eres una idiota            ->  eres una papanatas
+idióta vagy                ->  buta vagy
+```
+
 When the message doesn't tell, like a lone `asz`, the sender's language decides, then the profile's Fallback Language (English by default). Set to None, the word is filtered. Pass the sender's language when you have it, for example the language their game is set to:
 
 ```csharp
@@ -259,7 +289,7 @@ How it decides, and how to find look-alikes when adding a language, is in [Docum
 
 The built-in lists live in `Assets/PurrFanity/Runtime/Resources/PurrFanity/WordLists/<language>/`. To add a language, copy the `en` folder, rename it to the language code, replace the words and open a pull request against `dev`. The list format and files are described in [Documentation~/WordLists.md](Assets/PurrFanity/Documentation~/WordLists.md).
 
-A profile loads a language once its code is added to the profile's Languages.
+A profile loads a language once its code is added to the profile's Languages. To add a region, see [Regions](Assets/PurrFanity/Documentation~/WordLists.md#regions).
 
 ## Performance
 
@@ -267,7 +297,7 @@ A profile loads a language once its code is added to the profile's Languages.
 - Text with a match allocates little more than the filtered string: `BITCH` to `BISCUIT` is 72 bytes, a long message with four swaps under 200. `Check` also allocates its list of matches.
 - In the Editor a short message takes a few µs and a long one under 55 µs. Builds are faster.
 - A profile loads its word lists once, the first time it's used, on the main thread. After that, filtering is safe from any thread.
-- Loading is light on the GC too. The words are kept in a few flat arrays instead of an object per letter, the lists are read in place without cutting them into strings, and every table is sized once up front. Loading all three built-in languages leaves about 20 KB of garbage, and the lists take about 260 KB of memory. The list files are unloaded once read.
+- Loading is light on the GC too. The words are kept in a few flat arrays instead of an object per letter, the lists are read in place without cutting them into strings, and every table is sized once up front. Loading English, Hungarian and German leaves about 20 KB of garbage, and the lists take about 260 KB of memory. The list files are unloaded once read.
 - `[PurrFiltered]` is added at compile time, so there's no reflection while the game runs.
 
 ## Good to know
@@ -282,6 +312,10 @@ A profile loads a language once its code is added to the profile's Languages.
 ## Changelog
 
 What changed in each version is in [CHANGELOG.md](Assets/PurrFanity/CHANGELOG.md).
+
+## Credits
+
+The people who helped are in [CREDITS.md](CREDITS.md).
 
 ## License
 

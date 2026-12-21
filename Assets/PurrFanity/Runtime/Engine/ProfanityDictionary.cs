@@ -26,6 +26,9 @@ namespace PurrFanity
         // Spelled with letters that only some languages use (ász)
         public bool special;
 
+        // The same word listed in another language (idióta in hu, idiota in es), in load order
+        public ProfanityEntry sibling;
+
         public bool anchoredStart => kind == MatchKind.Exact || kind == MatchKind.Prefix;
         public bool anchoredEnd => kind == MatchKind.Exact || kind == MatchKind.Suffix;
     }
@@ -378,6 +381,65 @@ namespace PurrFanity
         // Telling languages apart only matters with two or more
         internal bool HasLanguages => _languages.Count > 1;
 
+        // Each language's silly.txt, by language index
+        private readonly List<string>[] _silly = new List<string>[MaxLanguages];
+        private readonly string[][] _sillyArrays = new string[MaxLanguages][];
+
+        /// <summary>
+        /// Adds a word Replace Silly can pick for words of this language.
+        /// </summary>
+        public void AddSilly(string word, string language)
+        {
+            if (!string.IsNullOrWhiteSpace(word))
+                AddSilly(word, 0, word.Length, language);
+        }
+
+        internal void AddSilly(string text, int start, int end, string language)
+        {
+            Trim(text, ref start, ref end);
+            uint bit = LanguageBit(language);
+
+            if (start >= end || bit == 0)
+                return;
+
+            int index = BitIndex(bit);
+            var words = _silly[index] ??= new List<string>();
+            words.Add(text.Substring(start, end - start));
+            _sillyArrays[index] = null;
+        }
+
+        /// <summary>
+        /// The silly words of a language, empty when it has none.
+        /// </summary>
+        public IReadOnlyList<string> GetSillyWords(string language)
+        {
+            return SillyWords(FindLanguage(language)) ?? (IReadOnlyList<string>)Array.Empty<string>();
+        }
+
+        // Made once on first use, then shared
+        internal string[] SillyWords(uint language)
+        {
+            if (language == 0 || language == AnyLanguage)
+                return null;
+
+            int index = BitIndex(language);
+
+            if (index >= MaxLanguages || _silly[index] == null || _silly[index].Count == 0)
+                return null;
+
+            return _sillyArrays[index] ??= _silly[index].ToArray();
+        }
+
+        // en for en-US, null for words without a language
+        internal string LanguageCode(uint language)
+        {
+            if (language == 0 || language == AnyLanguage)
+                return null;
+
+            int index = BitIndex(language);
+            return index < _languages.Count ? _languages[index] : null;
+        }
+
         /// <summary>
         /// Makes room up front for this much word list text, so loading never regrows a table and leaves no garbage.
         /// Pass the lengths of the filtered word lists, the common lists and the allow lists.
@@ -654,6 +716,8 @@ namespace PurrFanity
             _common.Clear();
             _languages.Clear();
             _letters.Clear();
+            Array.Clear(_silly, 0, _silly.Length);
+            Array.Clear(_sillyArrays, 0, _sillyArrays.Length);
             Count = 0;
         }
 
@@ -678,11 +742,39 @@ namespace PurrFanity
             }
 
             int last = trie.firstEntry[node];
+            ProfanityEntry first = null;
 
-            while (_entryNext[last] != Trie.None)
+            while (true)
+            {
+                var other = _entries[last];
+
+                if (first == null && other.kind == entry.kind)
+                    first = other;
+
+                if (_entryNext[last] == Trie.None)
+                    break;
+
                 last = _entryNext[last];
+            }
 
             _entryNext[last] = index;
+
+            // Matching stops at the first of a kind, the other languages are reached from it
+            if (first == null || entry.language == 0)
+                return;
+
+            while (true)
+            {
+                if (first.language == entry.language)
+                    return;
+
+                if (first.sibling == null)
+                    break;
+
+                first = first.sibling;
+            }
+
+            first.sibling = entry;
         }
 
         private void ToRuns(int from, int to, out char[] letters, out int[] counts)
@@ -1030,15 +1122,31 @@ namespace PurrFanity
 
             var trie = search.trie;
             int node = step.node;
+            ProfanityEntry here = null;
 
             if (!step.justSkipped && AcceptsSkips(step))
             {
                 for (var e = trie.firstEntry[node]; e != Trie.None; e = _entryNext[e])
                 {
                     if (!_entries[e].anchoredEnd || step.position == search.count)
-                        return _entries[e];
+                    {
+                        here = _entries[e];
+                        break;
+                    }
                 }
+
+                // A longer entry for the rest of the word wins over a shorter wildcard: arschloch => ekel over arsch*
+                if (here != null && (here.anchoredEnd || step.position == search.count || !trie.HasChildren(node)))
+                    return here;
             }
+
+            return Descend(step, ref search) ?? here;
+        }
+
+        private ProfanityEntry Descend(Step step, ref Search search)
+        {
+            var trie = search.trie;
+            int node = step.node;
 
             bool hasChildren = trie.HasChildren(node);
             char nodeLetter = trie.letters[node];
