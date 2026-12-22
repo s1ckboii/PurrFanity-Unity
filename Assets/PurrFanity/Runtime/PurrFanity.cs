@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 
 namespace PurrFanity
@@ -86,12 +87,17 @@ namespace PurrFanity
             if (string.IsNullOrEmpty(name))
                 throw new ArgumentException("A profile needs a name to be registered.", nameof(name));
 
-            _profiles[name] = profile;
+            lock (_profiles)
+                _profiles[name] = profile;
         }
 
         public static bool UnregisterProfile(string name)
         {
-            return !string.IsNullOrEmpty(name) && _profiles.Remove(name);
+            if (string.IsNullOrEmpty(name))
+                return false;
+
+            lock (_profiles)
+                return _profiles.Remove(name);
         }
 
         /// <summary>
@@ -102,8 +108,14 @@ namespace PurrFanity
             if (string.IsNullOrEmpty(name))
                 return defaultProfile;
 
-            if (_profiles.TryGetValue(name, out var profile) && profile)
-                return profile;
+            ProfanityProfile profile;
+
+            // [PurrFiltered] calls can come from any thread
+            lock (_profiles)
+            {
+                if (_profiles.TryGetValue(name, out profile) && profile)
+                    return profile;
+            }
 
             profile = Resources.Load<ProfanityProfile>($"{ResourcesFolder}/{name}");
 
@@ -113,7 +125,9 @@ namespace PurrFanity
                 profile = defaultProfile;
             }
 
-            _profiles[name] = profile;
+            lock (_profiles)
+                _profiles[name] = profile;
+
             return profile;
         }
 
@@ -143,9 +157,15 @@ namespace PurrFanity
 
         public static bool Contains(string text, out ProfanityCategory categories, ProfanityProfile profile = null, string language = null)
         {
-            var result = Resolve(profile).Filter.Check(text, null, language);
-            categories = result.categories;
-            return result.hasProfanity;
+            return Resolve(profile).Filter.Contains(text, out categories, language);
+        }
+
+        /// <summary>
+        /// Filters into output instead of a new string. False when blocked, output is left empty.
+        /// </summary>
+        public static bool TryFilterNonAlloc(string text, StringBuilder output, ProfanityProfile profile = null, string language = null)
+        {
+            return Resolve(profile).Filter.TryFilterNonAlloc(text, output, null, language);
         }
 
         /// <summary>
@@ -154,6 +174,14 @@ namespace PurrFanity
         public static ProfanityResult Check(string text, ProfanityProfile profile = null, string language = null)
         {
             return Resolve(profile).Filter.Check(text, null, language);
+        }
+
+        /// <summary>
+        /// Filters into output and puts the matches in matches. False when blocked, output is left empty.
+        /// </summary>
+        public static bool TryCheckNonAlloc(string text, StringBuilder output, List<ProfanityMatch> matches, ProfanityProfile profile = null, string language = null)
+        {
+            return Resolve(profile).Filter.TryCheckNonAlloc(text, output, matches, null, language);
         }
 
         private static ProfanityProfile Resolve(ProfanityProfile profile)
@@ -170,7 +198,8 @@ namespace PurrFanity
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
-            _profiles.Clear();
+            lock (_profiles)
+                _profiles.Clear();
             _defaultProfile = null;
             onCallBlocked = null;
         }

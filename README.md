@@ -35,7 +35,7 @@ Other languages are a folder of text files away, see [Adding a language](#adding
 
 ## Installation
 
-### Unity Package Manager (Git URL)
+In Unity, open **Window > Package Manager**, click **+**, choose **Add package from git URL...** and paste one of these:
 
 **Latest release:**
 ```
@@ -67,6 +67,19 @@ bool bad2 = PurrFanity.Contains(playerName, out ProfanityCategory categories);
 ProfanityResult result = PurrFanity.Check(message);
 ```
 
+Two versions reuse buffers you keep, for code that runs often:
+
+```csharp
+// into a StringBuilder you keep, nothing allocated, false if blocked
+// TextMeshPro shows it without making a string: label.SetText(_chat)
+if (PurrFanity.TryFilterNonAlloc(message, _chat))
+    label.SetText(_chat);
+
+// the same, plus the matches in a list you keep, nothing allocated either
+if (PurrFanity.TryCheckNonAlloc(message, _chat, _matches))
+    label.SetText(_chat);
+```
+
 Every call takes an optional profile, and after it the sender's language. Without a profile, the default one is used. The language is only needed with more than one, see [Several languages](#several-languages).
 
 ## Profiles
@@ -76,7 +89,7 @@ A profile decides what is filtered and how. The first time PurrFanity is in a pr
 | Setting | What it does |
 |---|---|
 | Enabled | Off lets all text through unchanged |
-| Languages | Which built-in languages to load, all of them by default (`en-US`, `en-GB`, `en-AU`, `hu`, `de`, `es-ES`). A region also loads the words its language shares |
+| Languages | Which built-in languages to load (`en-US`, `en-GB`, `en-AU`, `hu`, `de`, `es-ES` by default). A region also loads the words its language shares. **Add all**, next to the list's size, adds every language and region in the project |
 | Fallback Language | Settles a word that's fine in one loaded language and filtered in another when nothing else does, see [Several languages](#several-languages) |
 | Categories | Which kinds of words are filtered |
 | Action | What happens to a filtered word |
@@ -89,14 +102,14 @@ A profile decides what is filtered and how. The first time PurrFanity is in a pr
 | Custom Lists | Your own word lists |
 | Allowed Words | Words that are always fine, and phrases that are fine together |
 
-The inspector has a **Try it** box at the bottom to test the profile on any text.
+The inspector has a **Try it** box at the bottom to test the profile on any text. With more than one language loaded, its Sender Language picks which language the text is sent in.
 
 To make a profile the default, do one of these:
 
 - Name it `Default` and put it in a `Resources/PurrFanity` folder. Any other profile in that folder is used when there is no `Default`.
 - Assign it from code: `PurrFanity.defaultProfile = myProfile;`
 
-With no profile at all, PurrFanity filters every English category with asterisks.
+With no profile at all, PurrFanity filters every category in the default languages with asterisks.
 
 ### Actions
 
@@ -171,6 +184,8 @@ PurrFanity.onCallBlocked += call =>
     Debug.Log($"{call.method} was blocked: {call.result.categories}");
 };
 ```
+
+`call.result.matches` is a list reused by the next blocked call, so copy what you need to keep.
 
 A blocked method that returns a value returns `default`. A blocked `Task` or `Task<T>` returns an already completed task.
 
@@ -287,22 +302,35 @@ How it decides, and how to find look-alikes when adding a language, is in [Docum
 
 ## Adding a language
 
-The built-in lists live in `Assets/PurrFanity/Runtime/Resources/PurrFanity/WordLists/<language>/`. To add a language, copy the `en` folder, rename it to the language code, replace the words and open a pull request against `dev`. The list format and files are described in [Documentation~/WordLists.md](Assets/PurrFanity/Documentation~/WordLists.md).
+The built-in lists live in `Assets/PurrFanity/Runtime/Resources/PurrFanity/WordLists/<language>/`. To add a language, copy the `en` folder, rename it to the language code, delete its `regions.txt`, replace the words and open a pull request against `dev`. The list format and files are described in [Documentation~/WordLists.md](Assets/PurrFanity/Documentation~/WordLists.md).
 
 A profile loads a language once its code is added to the profile's Languages. To add a region, see [Regions](Assets/PurrFanity/Documentation~/WordLists.md#regions).
 
 ## Performance
 
-- Clean text allocates nothing: buffers are reused and the original string is returned as is. That includes `[PurrFiltered]` calls.
-- Text with a match allocates little more than the filtered string: `BITCH` to `BISCUIT` is 72 bytes, a long message with four swaps under 200. `Check` also allocates its list of matches.
-- In the Editor a short message takes a few µs and a long one under 55 µs. Builds are faster.
-- A profile loads its word lists once, the first time it's used, on the main thread. After that, filtering is safe from any thread.
-- Loading is light on the GC too. The words are kept in a few flat arrays instead of an object per letter, the lists are read in place without cutting them into strings, and every table is sized once up front. Loading English, Hungarian and German leaves about 20 KB of garbage, and the lists take about 260 KB of memory. The list files are unloaded once read.
+- Clean text allocates nothing on any call: buffers are reused and the original string is returned as is. That includes `[PurrFiltered]` calls.
+- Text with a match allocates only what the call hands back. `Filter` makes the filtered string and nothing else, `Contains` makes nothing, `TryFilterNonAlloc` and `TryCheckNonAlloc` write into your `StringBuilder` and list and make nothing either.
+
+| Call | Clean | `BITCH` | 3 matches | Blocked |
+|---|---|---|---|---|
+| `Filter`, `TryFilter` | 0 B | 40 B | 112 B | 0 B |
+| `TryFilterNonAlloc` | 0 B | 0 B | 0 B | 0 B |
+| `Contains`, `Contains(out categories)` | 0 B | 0 B | 0 B | 0 B |
+| `Check` | 0 B | 88 B | 208 B | 48 B |
+| `TryCheckNonAlloc` | 0 B | 0 B | 0 B | 0 B |
+| `[PurrFiltered]` | 0 B | 40 B | 112 B | 0 B |
+
+3 matches is `this fucking game is shit and you are a bitch lol`. Measured per call in a Unity 6.7 release build (CoreCLR, .NET 10) with every built-in language loaded. The Mono Editor allocates within a few bytes of this.
+
+- In that build a call takes about 3 to 12 µs on a short message and about 30 µs on a long one. The Editor takes about half again as long.
+- A profile loads its word lists the first time it's used, and again after a setting other than Enabled changes, on the main thread. After that, filtering is safe from any thread. To load ahead of time, for example on a loading screen, call `profile.Rebuild()`.
+- Loading is light on the GC too. The words are kept in a few flat arrays instead of an object per letter, the lists are read in place without cutting them into strings, and every table is sized once up front. Loading every built-in language allocates about 620 KB once and keeps about 470 KB of it for the lists. The list files are unloaded once read.
 - `[PurrFiltered]` is added at compile time, so there's no reflection while the game runs.
 
 ## Good to know
 
 - Matching is on whole words by default, which is what keeps `class` and `assassin` clean. Use wildcards sparingly, and only for stems that do not appear inside ordinary words.
+- Words glued together, like player names, are only partly covered. Strong words are caught anywhere (`xXbitchXx`, `ShitLord99`), but words that are also part of ordinary words (`dick` in `Dickens`, `ass` in `class`) are only caught on their own, so `BigDick420` or `AssMaster` get through.
 - A word split up by spaces (`fu ck`, `f u ck`) is caught when no piece is filtered on its own or is a common word, so `pen is` stays clean. Up to four pieces are joined, and three or four only when one of them is a letter or two.
 - Real words with double letters that would read as a stretched bad word (`Shiite`, `assess`) are in `allow.txt`.
 - Left out vowels only count for words of five letters or more, with at least four letters typed and no vowels: `btch` is caught, `cnt` is not (it's short for count).

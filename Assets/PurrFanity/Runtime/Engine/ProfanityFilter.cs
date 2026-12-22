@@ -66,6 +66,9 @@ namespace PurrFanity
             _settings = settings ?? new ProfanityFilterSettings();
         }
 
+        /// <summary>
+        /// True when the text has anything that gets filtered.
+        /// </summary>
         public bool Contains(string text, string language = null)
         {
             if (!_settings.Enabled || string.IsNullOrEmpty(text))
@@ -77,7 +80,27 @@ namespace PurrFanity
         }
 
         /// <summary>
-        /// Returns the filtered text, or an empty string when it's blocked.
+        /// True when the text has anything that gets filtered, categories says which kinds.
+        /// </summary>
+        public bool Contains(string text, out ProfanityCategory categories, string language = null)
+        {
+            categories = ProfanityCategory.None;
+
+            if (!_settings.Enabled || string.IsNullOrEmpty(text))
+                return false;
+
+            var scratch = _scratch ??= new Scratch();
+            FindMatches(text, scratch, false, language);
+            var matches = scratch.matches;
+
+            for (var i = 0; i < matches.Count; i++)
+                categories |= matches[i].category;
+
+            return matches.Count > 0;
+        }
+
+        /// <summary>
+        /// Filters into a new string, empty when blocked.
         /// </summary>
         public string Filter(string text, string language = null)
         {
@@ -86,7 +109,7 @@ namespace PurrFanity
         }
 
         /// <summary>
-        /// Like Check, but skips the list of matches. Returns false when the text is blocked.
+        /// Filters into a new string. False when blocked, filtered is left empty.
         /// </summary>
         public bool TryFilter(string text, out string filtered, ProfanityAction? forcedAction = null, string language = null)
         {
@@ -109,6 +132,102 @@ namespace PurrFanity
 
             filtered = Replace(text, scratch, forcedAction);
             return true;
+        }
+
+        /// <summary>
+        /// Filters into output instead of a new string. False when blocked, output is left empty.
+        /// </summary>
+        public bool TryFilterNonAlloc(string text, StringBuilder output, ProfanityAction? forcedAction = null, string language = null)
+        {
+            if (output == null)
+                throw new ArgumentNullException(nameof(output));
+
+            output.Clear();
+
+            if (!_settings.Enabled || string.IsNullOrEmpty(text))
+            {
+                output.Append(text);
+                return true;
+            }
+
+            var scratch = _scratch ??= new Scratch();
+            FindMatches(text, scratch, false, language);
+
+            if (scratch.matches.Count == 0)
+            {
+                output.Append(text);
+                return true;
+            }
+
+            if (IsBlocked(scratch.matches, forcedAction, out _))
+                return false;
+
+            AppendFiltered(output, text, scratch, forcedAction);
+            return true;
+        }
+
+        /// <summary>
+        /// Filters into output and puts the matches in matches. False when blocked, output is left empty.
+        /// </summary>
+        public bool TryCheckNonAlloc(string text, StringBuilder output, List<ProfanityMatch> matches, ProfanityAction? forcedAction = null, string language = null)
+        {
+            if (output == null)
+                throw new ArgumentNullException(nameof(output));
+
+            if (matches == null)
+                throw new ArgumentNullException(nameof(matches));
+
+            output.Clear();
+            matches.Clear();
+
+            if (!_settings.Enabled || string.IsNullOrEmpty(text))
+            {
+                output.Append(text);
+                return true;
+            }
+
+            var scratch = _scratch ??= new Scratch();
+            FindMatches(text, scratch, false, language);
+            CopyMatches(scratch.matches, matches);
+
+            if (matches.Count == 0)
+            {
+                output.Append(text);
+                return true;
+            }
+
+            if (IsBlocked(scratch.matches, forcedAction, out _))
+                return false;
+
+            AppendFiltered(output, text, scratch, forcedAction);
+            return true;
+        }
+
+        // Check with the matches in a list the caller reuses, so a blocked [PurrFiltered] call allocates nothing
+        internal ProfanityResult CheckInto(string text, List<ProfanityMatch> matches, ProfanityAction? forcedAction)
+        {
+            matches.Clear();
+
+            if (!_settings.Enabled || string.IsNullOrEmpty(text))
+                return ProfanityResult.Clean(text);
+
+            var scratch = _scratch ??= new Scratch();
+            FindMatches(text, scratch, false, null);
+            CopyMatches(scratch.matches, matches);
+
+            if (matches.Count == 0)
+                return ProfanityResult.Clean(text);
+
+            if (IsBlocked(scratch.matches, forcedAction, out var categories))
+                return new ProfanityResult(text, string.Empty, true, categories, matches);
+
+            return new ProfanityResult(text, Replace(text, scratch, forcedAction), false, categories, matches);
+        }
+
+        private static void CopyMatches(List<ProfanityMatch> from, List<ProfanityMatch> to)
+        {
+            for (var i = 0; i < from.Count; i++)
+                to.Add(from[i]);
         }
 
         /// <summary>
@@ -151,10 +270,15 @@ namespace PurrFanity
 
         private string Replace(string text, Scratch scratch, ProfanityAction? forcedAction)
         {
-            var matches = scratch.matches;
             var builder = scratch.builder;
             builder.Clear();
+            AppendFiltered(builder, text, scratch, forcedAction);
+            return builder.ToString();
+        }
 
+        private void AppendFiltered(StringBuilder builder, string text, Scratch scratch, ProfanityAction? forcedAction)
+        {
+            var matches = scratch.matches;
             int position = 0;
 
             for (var i = 0; i < matches.Count; i++)
@@ -166,7 +290,6 @@ namespace PurrFanity
             }
 
             builder.Append(text, position, text.Length - position);
-            return builder.ToString();
         }
 
         private void AppendReplacement(StringBuilder builder, string text, Scratch scratch, ProfanityMatch match, ProfanityAction action)
@@ -176,11 +299,11 @@ namespace PurrFanity
             var entry = Chosen(text, scratch, match);
 
             if (action == ProfanityAction.ReplaceSimilar)
-                pool = entry != null ? entry.replacements : match.replacements;
+                pool = entry.replacements;
 
             // No similar word listed, a silly one is better than **** - might change later (watch this stay like this for a decade)
             if (action == ProfanityAction.ReplaceSilly || (action == ProfanityAction.ReplaceSimilar && IsEmpty(pool)))
-                pool = SillyPool(entry != null ? entry.language : match.languageBit, scratch);
+                pool = SillyPool(entry.language, scratch);
 
             if (IsEmpty(pool))
             {
@@ -239,7 +362,6 @@ namespace PurrFanity
                 builder.Append(replacement);
         }
 
-        // Keeps a phrase's spaces whatever the style
         private void AppendMask(StringBuilder builder, string text, ProfanityMatch match, MaskStyle style)
         {
             int start = builder.Length;

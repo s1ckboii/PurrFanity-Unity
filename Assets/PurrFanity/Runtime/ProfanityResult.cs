@@ -17,31 +17,26 @@ namespace PurrFanity
         /// <summary>
         /// The word list entry that matched, not what the player typed.
         /// </summary>
-        public readonly string word;
-        public readonly ProfanityCategory category;
+        public string word => entry.word;
+        public ProfanityCategory category => entry.category;
 
         /// <summary>
         /// Language of the list it's from, like en. Null for lists without one.
         /// </summary>
-        public readonly string language;
+        public string language => entry.languageCode;
 
-        internal readonly string[] replacements;
-        internal readonly uint languageBit;
-        internal readonly bool special;
         internal readonly int token;
         internal readonly ProfanityEntry entry;
+
+        internal string[] replacements => entry.replacements;
+        internal uint languageBit => entry.language;
+        internal bool special => entry.special;
 
         internal ProfanityMatch(int index, int length, ProfanityEntry entry, int token = -1)
         {
             this.index = index;
             this.length = length;
             this.token = token;
-            word = entry.word;
-            category = entry.category;
-            language = entry.languageCode;
-            replacements = entry.replacements;
-            languageBit = entry.language;
-            special = entry.special;
             this.entry = entry;
         }
     }
@@ -49,16 +44,17 @@ namespace PurrFanity
     public readonly struct ProfanityResult
     {
         private static readonly ProfanityMatch[] _noMatches = Array.Empty<ProfanityMatch>();
-        private readonly ProfanityMatch[] _matches;
+
+        private readonly IReadOnlyList<ProfanityMatch> _matches;
 
         public readonly string original;
         public readonly string filtered;
         public readonly bool blocked;
         public readonly ProfanityCategory categories;
         public IReadOnlyList<ProfanityMatch> matches => _matches ?? _noMatches;
-        public bool hasProfanity => _matches != null && _matches.Length > 0;
+        public bool hasProfanity => _matches != null && _matches.Count > 0;
 
-        internal ProfanityResult(string original, string filtered, bool blocked, ProfanityCategory categories, ProfanityMatch[] matches)
+        internal ProfanityResult(string original, string filtered, bool blocked, ProfanityCategory categories, IReadOnlyList<ProfanityMatch> matches)
         {
             this.original = original;
             this.filtered = filtered;

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using UnityEngine.Scripting;
 
@@ -6,6 +8,9 @@ namespace PurrFanity
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static class PurrFilteredRuntime
     {
+        // Reused for onCallBlocked, so a blocked call allocates nothing
+        [ThreadStatic] private static List<ProfanityMatch> _matches;
+
         // False-skips the method body
         [Preserve]
         public static bool FilterArgument(ref string text, ProfanityActionOverride action, string profile, object target, string method)
@@ -16,14 +21,15 @@ namespace PurrFanity
             var filter = PurrFanity.GetProfile(profile).Filter;
             ProfanityAction? forced = action == ProfanityActionOverride.Profile ? (ProfanityAction?)null : (ProfanityAction)action;
 
-            if (filter.TryFilter(text, out var filtered, forced))
+            var result = filter.CheckInto(text, _matches ??= new List<ProfanityMatch>(8), forced);
+
+            if (!result.blocked)
             {
-                text = filtered;
+                text = result.filtered;
                 return true;
             }
 
-            // Blocked is rare, so only then the full result gets built for the event
-            PurrFanity.RaiseCallBlocked(new ProfanityBlockedCall(target, method, filter.Check(text, forced)));
+            PurrFanity.RaiseCallBlocked(new ProfanityBlockedCall(target, method, result));
             return false;
         }
     }

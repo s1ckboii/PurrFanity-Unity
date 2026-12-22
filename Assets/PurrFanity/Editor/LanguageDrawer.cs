@@ -84,7 +84,7 @@ namespace PurrFanity.Editor
         }
 
         // Regions with the languages that have none (en-GB, de), or only languages (en, de)
-        private static List<string> Shown(bool regions)
+        internal static List<string> Shown(bool regions)
         {
             var all = Codes();
             var shown = new List<string>(all.Count);

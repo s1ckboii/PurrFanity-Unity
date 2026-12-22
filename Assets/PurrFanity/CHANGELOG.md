@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.3.6] - 2026-12-22
+
+### Added
+- `TryFilterNonAlloc`: filters into a `StringBuilder` you keep, allocating nothing (TextMeshPro's `SetText` takes it as is).
+- `TryCheckNonAlloc`: filters into a `StringBuilder` and puts the matches in a list you keep, allocating nothing.
+- `ProfanityFilter.Contains(text, out categories)`.
+- **Add all** next to a profile's Languages list, for every language and region in the project.
+
+### Changed
+- `PurrFanity.Contains(text, out categories)` allocates nothing (it built a whole `Check` result before).
+- `ProfanityMatch` is 24 bytes instead of 56: `word`, `category` and `language` are read from the list entry instead of copied, so `Check` allocates 32 B less per match.
+- A blocked `[PurrFiltered]` call allocates nothing and reads the text once instead of twice. `onCallBlocked`'s `call.result.matches` is a reused list now.
+- Shorter summaries on the filter methods, the tooltips your IDE shows for `Filter`, `TryFilter`, `TryFilterNonAlloc`, `TryCheckNonAlloc` and `Contains`.
+- Try it's Sender Language lists each language once instead of every region, a region is read as its language there.
+- README performance numbers are measured in a Unity release build now.
+
+### Fixed
+- Named profiles (`[PurrFiltered(profile: "Strict")]`, `GetProfile`, `RegisterProfile`) could corrupt their cache when used from several threads at once.
+
 ## [0.3.5] - 2026-12-21
 
 ### Added
