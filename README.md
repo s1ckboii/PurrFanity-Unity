@@ -1,11 +1,11 @@
 # PurrFanity
 
-A free, easy to use profanity filter for Unity, made for [PurrNet](https://purrnet.dev/) and usable in any project.
+A free, easy to use profanity filter for Unity, made for [PurrNet](https://purrnet.dev/) and usable in any project. Using Godot? See [PurrFanity-Godot](https://github.com/s1ckboii/PurrFanity-Godot).
 
 ```csharp
 using PurrFanity;
 
-string clean = PurrFanity.Filter("what the hell");   // "what the ****"
+string clean = Profanity.Filter("what the hell");   // "what the ****"
 ```
 
 - **Pick what gets filtered.** Words are split into categories (mild swearing, strong swearing, sexual, insults, racism, phobic, ableism). A game for a younger audience ticks everything, another only ticks the slurs.
@@ -35,17 +35,23 @@ Other languages are a folder of text files away, see [Adding a language](#adding
 
 ## Installation
 
-In Unity, open **Window > Package Manager**, click **+**, choose **Add package from git URL...** and paste one of these:
+PurrFanity comes in two packages: this one, and [PurrFanity Core](https://github.com/s1ckboii/PurrFanity-Core) with the filter and the word lists.
+
+Open **Window > Package Manager**, click **+**, choose **Add package from git URL...** and add Core first, then PurrFanity:
 
 **Latest release:**
 ```
-https://github.com/s1ckboii/PurrFanity.git?path=Assets/PurrFanity#release
+https://github.com/s1ckboii/PurrFanity-Core.git#release
+https://github.com/s1ckboii/PurrFanity-Unity.git?path=Assets/PurrFanity#release
 ```
 
 **Latest development:**
 ```
-https://github.com/s1ckboii/PurrFanity.git?path=Assets/PurrFanity#dev
+https://github.com/s1ckboii/PurrFanity-Core.git#dev
+https://github.com/s1ckboii/PurrFanity-Unity.git?path=Assets/PurrFanity#dev
 ```
+
+Updating from 0.3.x with a git URL: add Core's URL once, then update PurrFanity as before.
 
 Requires Unity `2022.3` or newer.
 
@@ -53,18 +59,18 @@ Requires Unity `2022.3` or newer.
 
 ```csharp
 // filtered text, empty if the message is blocked
-string clean = PurrFanity.Filter(message);
+string clean = Profanity.Filter(message);
 
 // false if the message is blocked
-if (!PurrFanity.TryFilter(message, out string filtered))
+if (!Profanity.TryFilter(message, out string filtered))
     ShowWarning("Please keep it friendly.");
 
 // just checking, for example a player name field
-bool bad = PurrFanity.Contains(playerName);
-bool bad2 = PurrFanity.Contains(playerName, out ProfanityCategory categories);
+bool bad = Profanity.Contains(playerName);
+bool bad2 = Profanity.Contains(playerName, out ProfanityCategory categories);
 
 // everything: filtered text, blocked or not, and each match with its position and category
-ProfanityResult result = PurrFanity.Check(message);
+ProfanityResult result = Profanity.Check(message);
 ```
 
 Two versions reuse buffers you keep, for code that runs often:
@@ -72,11 +78,11 @@ Two versions reuse buffers you keep, for code that runs often:
 ```csharp
 // into a StringBuilder you keep, nothing allocated, false if blocked
 // TextMeshPro shows it without making a string: label.SetText(_chat)
-if (PurrFanity.TryFilterNonAlloc(message, _chat))
+if (Profanity.TryFilterNonAlloc(message, _chat))
     label.SetText(_chat);
 
 // the same, plus the matches in a list you keep, nothing allocated either
-if (PurrFanity.TryCheckNonAlloc(message, _chat, _matches))
+if (Profanity.TryCheckNonAlloc(message, _chat, _matches))
     label.SetText(_chat);
 ```
 
@@ -107,7 +113,7 @@ The inspector has a **Try it** box at the bottom to test the profile on any text
 To make a profile the default, do one of these:
 
 - Name it `Default` and put it in a `Resources/PurrFanity` folder. Any other profile in that folder is used when there is no `Default`.
-- Assign it from code: `PurrFanity.defaultProfile = myProfile;`
+- Assign it from code: `Profanity.defaultProfile = myProfile;`
 
 With no profile at all, PurrFanity filters every category in the default languages with asterisks.
 
@@ -132,7 +138,7 @@ With no profile at all, PurrFanity filters every category in the default languag
 
 `Vowels` also hides digits and symbols standing in for letters (`sh1t` becomes `sh*t`). A word with nothing left to hide, like `fvck` with no vowels, falls back to `KeepEnds`.
 
-`ReplaceSimilar` uses the replacements written in the word list and falls back to a silly word for words that have none. If you'd rather mask those, give their categories their own action. Replacements keep the casing of what the player typed (`DAMN` becomes `DARN`).
+`ReplaceSimilar` uses the replacements written in the word list and falls back to a silly word for words that have none. If you'd rather mask those, give their categories their own action. Replacements keep the casing of what the player typed (`DAMNED` becomes `DARNED`).
 
 Silly words are picked in the filtered word's language: `what the meow`, `qué minino`, `ezt a cica`. Each built-in language has its own in `silly.txt`. Your own go in the profile's Custom Silly Words, or from code:
 
@@ -169,17 +175,17 @@ Options, on either:
 // force an action, whatever the profile says
 [PurrFiltered(action: ProfanityActionOverride.Block)]
 
-// use a profile by name: registered with PurrFanity.RegisterProfile,
+// use a profile by name: registered with Profanity.RegisterProfile,
 // or an asset with that name in a Resources/PurrFanity folder
 [PurrFiltered(profile: "Strict")]
 ```
 
 A parameter's own `[PurrFiltered]` wins over the method's.
 
-When the text is blocked the body does not run, and `PurrFanity.onCallBlocked` is raised so you can tell the player:
+When the text is blocked the body does not run, and `Profanity.onCallBlocked` is raised so you can tell the player:
 
 ```csharp
-PurrFanity.onCallBlocked += call =>
+Profanity.onCallBlocked += call =>
 {
     Debug.Log($"{call.method} was blocked: {call.result.categories}");
 };
@@ -198,7 +204,7 @@ Other networking libraries move RPC bodies around in their own way, so there the
 ```csharp
 void CmdSendChat(string message)
 {
-    if (!PurrFanity.TryFilter(message, out message))
+    if (!Profanity.TryFilter(message, out message))
         return; // blocked
 }
 ```
@@ -216,7 +222,7 @@ private void ReceiveChat(string sender, string message) { ... }
 Then switch it with the player's setting:
 
 ```csharp
-PurrFanity.GetProfile("Streamer").Enabled = settings.streamerMode;
+Profanity.GetProfile("Streamer").Enabled = settings.streamerMode;
 ```
 
 A profile that's turned off lets text through unchanged, and flipping it costs nothing.
@@ -293,18 +299,18 @@ idióta vagy                ->  buta vagy
 When the message doesn't tell, like a lone `asz`, the sender's language decides, then the profile's Fallback Language (English by default). Set to None, the word is filtered. Pass the sender's language when you have it, for example the language their game is set to:
 
 ```csharp
-string clean = PurrFanity.Filter(message, language: sender.language);   // "en", "hu", "en-US" reads as en
+string clean = Profanity.Filter(message, language: sender.language);   // "en", "hu", "en-US" reads as en
 ```
 
 A Word List asset can have a language too. Leave it empty and its words are filtered in every message.
 
-How it decides, and how to find look-alikes when adding a language, is in [Documentation~/WordLists.md](Assets/PurrFanity/Documentation~/WordLists.md#several-languages).
+How it decides, and how to find look-alikes when adding a language, is in [WordLists.md](https://github.com/s1ckboii/PurrFanity-Core/blob/release/Documentation~/WordLists.md#several-languages).
 
 ## Adding a language
 
-The built-in lists live in `Assets/PurrFanity/Runtime/Resources/PurrFanity/WordLists/<language>/`. To add a language, copy the `en` folder, rename it to the language code, delete its `regions.txt`, replace the words and open a pull request against `dev`. The list format and files are described in [Documentation~/WordLists.md](Assets/PurrFanity/Documentation~/WordLists.md).
+The built-in lists live in [PurrFanity Core](https://github.com/s1ckboii/PurrFanity-Core), so a new language works in every engine at once. To add one, copy the `en` folder in `Runtime/Resources/PurrFanity/WordLists/`, rename it to the language code, delete its `regions.txt`, replace the words, run Core's tests and open a pull request against Core's `dev`. The list format and files are described in [WordLists.md](https://github.com/s1ckboii/PurrFanity-Core/blob/release/Documentation~/WordLists.md).
 
-A profile loads a language once its code is added to the profile's Languages. To add a region, see [Regions](Assets/PurrFanity/Documentation~/WordLists.md#regions).
+A profile loads a language once its code is added to the profile's Languages. To add a region, see [Regions](https://github.com/s1ckboii/PurrFanity-Core/blob/release/Documentation~/WordLists.md#regions).
 
 ## Performance
 
@@ -343,7 +349,7 @@ What changed in each version is in [CHANGELOG.md](Assets/PurrFanity/CHANGELOG.md
 
 ## Credits
 
-The people who helped are in [CREDITS.md](CREDITS.md).
+The people who helped are in [CREDITS.md](CREDITS.md), and the word list contributors in [Core's credits](https://github.com/s1ckboii/PurrFanity-Core/blob/release/CREDITS.md).
 
 ## License
 

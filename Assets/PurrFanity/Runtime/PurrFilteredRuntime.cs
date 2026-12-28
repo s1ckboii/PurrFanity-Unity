@@ -18,7 +18,7 @@ namespace PurrFanity
             if (string.IsNullOrEmpty(text))
                 return true;
 
-            var filter = PurrFanity.GetProfile(profile).Filter;
+            var filter = Profanity.GetProfile(profile).Filter;
             ProfanityAction? forced = action == ProfanityActionOverride.Profile ? (ProfanityAction?)null : (ProfanityAction)action;
 
             var result = filter.CheckInto(text, _matches ??= new List<ProfanityMatch>(8), forced);
@@ -29,7 +29,7 @@ namespace PurrFanity
                 return true;
             }
 
-            PurrFanity.RaiseCallBlocked(new ProfanityBlockedCall(target, method, result));
+            Profanity.RaiseCallBlocked(new ProfanityBlockedCall(target, method, result));
             return false;
         }
     }

@@ -1,4 +1,0 @@
-# Ordinary words in en-US: a bloody nose, a cute little bugger
-bloody => blooming
-bugger => bother
-pissed => sloshed

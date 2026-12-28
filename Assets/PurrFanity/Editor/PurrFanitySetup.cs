@@ -62,7 +62,7 @@ namespace PurrFanity.Editor
             {
                 var path = AssetDatabase.GUIDToAssetPath(guids[i]);
 
-                if (path.Contains("/Resources/" + PurrFanity.ResourcesFolder + "/"))
+                if (path.Contains("/Resources/" + Profanity.ResourcesFolder + "/"))
                     return true;
             }
 

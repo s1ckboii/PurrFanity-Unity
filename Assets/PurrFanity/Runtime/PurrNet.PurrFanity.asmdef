@@ -1,7 +1,9 @@
 {
     "name": "PurrNet.PurrFanity",
     "rootNamespace": "PurrFanity",
-    "references": [],
+    "references": [
+        "PurrNet.PurrFanity.Core"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

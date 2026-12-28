@@ -12,4 +12,4 @@
 
 Report it privately through **Security > Report a vulnerability** on this repository, so it isn't public before it's fixed. Things like text that crashes or freezes the filter, or a way around `[PurrFiltered]` on the server, belong here.
 
-A word that slips through the filter isn't a vulnerability, open an issue or a pull request against `dev` with it instead.
+A word that slips through the filter isn't a vulnerability, open an issue or a pull request against `dev` on [PurrFanity Core](https://github.com/s1ckboii/PurrFanity-Core), where the word lists live.

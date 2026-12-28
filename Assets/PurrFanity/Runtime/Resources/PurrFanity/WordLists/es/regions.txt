@@ -1,2 +1,0 @@
-# Regions plain es loads
-es-ES

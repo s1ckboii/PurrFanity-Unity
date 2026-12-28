@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0] - 2026-12-28
+
+### Changed
+- Breaking: the filter and the word lists moved to the new [PurrFanity Core](https://github.com/s1ckboii/PurrFanity-Core) package (`dev.purrnet.purrfanity.core`), which this package depends on. Add Core's git URL once before updating, see [Installation](https://github.com/s1ckboii/PurrFanity-Unity#installation).
+- The repository is now PurrFanity-Unity, old URLs redirect to it.
+- `PurrFanity` is now `Profanity`, so `Profanity.Filter(...)` instead of `PurrFanity.Filter(...)`. The old name clashed with the `PurrFanity` namespace and didn't compile with `using PurrFanity;` at the top of a file. `PurrFanity` still works for now with an obsolete warning, and will be removed in a later version.
+- Profiles load their word lists through Core's `WordListLoader`, with the same languages and words as before.
+
 ## [0.3.6] - 2026-12-22
 
 ### Added
@@ -22,7 +30,7 @@
 ## [0.3.5] - 2026-12-21
 
 ### Added
-- Regions: a language can have region folders next to its shared one (`en-US`, `en-GB`, `en-AU`, `es-ES`), for words that are fine in one region and filtered in another. `en-GB` loads `en` and `en-GB`, plain `en` loads every region. See [Regions](Documentation~/WordLists.md#regions).
+- Regions: a language can have region folders next to its shared one (`en-US`, `en-GB`, `en-AU`, `es-ES`), for words that are fine in one region and filtered in another. `en-GB` loads `en` and `en-GB`, plain `en` loads every region. See [Regions](https://github.com/s1ckboii/PurrFanity-Core/blob/release/Documentation~/WordLists.md#regions).
 - `en-GB`, `en-AU`: `bloody` and `bugger` (now only filtered there), `fanny`, `shag` and `slag`. `pissed` becomes `sloshed` there. `fag break` and `fag end` are allowed in `en-GB`.
 - `en-US`: `tramp` (now only filtered there). `pissed` still becomes `ticked` there.
 - `en`: `pissed off` becomes `ticked off`. `fanny pack` and `shag carpet` are allowed.

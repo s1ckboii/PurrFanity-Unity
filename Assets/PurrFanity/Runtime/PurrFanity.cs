@@ -1,207 +1,53 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using UnityEngine;
 
 namespace PurrFanity
 {
-    /// <summary>
-    /// A [PurrFiltered] call that was skipped because its text was blocked.
-    /// </summary>
-    public readonly struct ProfanityBlockedCall
-    {
-        /// <summary>
-        /// The object the method was called on, null for static methods.
-        /// </summary>
-        public readonly object target;
-
-        /// <summary>
-        /// "Type.Method" of the skipped method.
-        /// </summary>
-        public readonly string method;
-        public readonly ProfanityResult result;
-        
-        public ProfanityBlockedCall(object target, string method, ProfanityResult result)
-        {
-            this.target = target;
-            this.method = method;
-            this.result = result;
-        }
-    }
-
-    /// <summary>
-    /// The profanity filter. Works out of the box with the built-in word lists.
-    /// </summary>
+    // Old name, kept so 0.3.x code still compiles. Goes away in a later version.
+    [Obsolete("PurrFanity is now Profanity.")]
     public static class PurrFanity
     {
-        public const string ResourcesFolder = "PurrFanity";
+        public const string ResourcesFolder = Profanity.ResourcesFolder;
+        public const string DefaultProfileName = Profanity.DefaultProfileName;
 
-        public const string DefaultProfileName = "Default";
+        public static event Action<ProfanityBlockedCall> onCallBlocked
+        {
+            add => Profanity.onCallBlocked += value;
+            remove => Profanity.onCallBlocked -= value;
+        }
 
-        private static readonly Dictionary<string, ProfanityProfile> _profiles = new Dictionary<string, ProfanityProfile>();
-
-        private static ProfanityProfile _defaultProfile;
-
-        /// <summary>
-        /// Raised when a [PurrFiltered] method is skipped because its text was blocked.
-        /// </summary>
-        public static event Action<ProfanityBlockedCall> onCallBlocked;
-
-        /// <summary>
-        /// Used whenever a call doesn't pass a profile.
-        /// </summary>
         public static ProfanityProfile defaultProfile
         {
-            get
-            {
-                if (_defaultProfile)
-                    return _defaultProfile;
-
-                _defaultProfile = Resources.Load<ProfanityProfile>($"{ResourcesFolder}/{DefaultProfileName}");
-
-                if (!_defaultProfile)
-                {
-                    // A profile that isn't named Default is still better than none lol
-                    var found = Resources.LoadAll<ProfanityProfile>(ResourcesFolder);
-
-                    if (found.Length > 0)
-                    {
-                        _defaultProfile = found[0];
-                        Debug.LogWarning($"[PurrFanity] No profile named '{DefaultProfileName}' in Resources/{ResourcesFolder}, " +  $"using '{found[0].name}'. Rename it to {DefaultProfileName} to make this the default.");
-                    }
-                }
-
-                if (!_defaultProfile)
-                    _defaultProfile = ProfanityProfile.CreateDefault();
-
-                return _defaultProfile;
-            }
-            set => _defaultProfile = value;
+            get => Profanity.defaultProfile;
+            set => Profanity.defaultProfile = value;
         }
 
-        /// <summary>
-        /// Makes a profile available by name, for [PurrFiltered(profile: "name")].
-        /// </summary>
-        public static void RegisterProfile(string name, ProfanityProfile profile)
-        {
-            if (string.IsNullOrEmpty(name))
-                throw new ArgumentException("A profile needs a name to be registered.", nameof(name));
+        public static void RegisterProfile(string name, ProfanityProfile profile) => Profanity.RegisterProfile(name, profile);
 
-            lock (_profiles)
-                _profiles[name] = profile;
-        }
+        public static bool UnregisterProfile(string name) => Profanity.UnregisterProfile(name);
 
-        public static bool UnregisterProfile(string name)
-        {
-            if (string.IsNullOrEmpty(name))
-                return false;
+        public static ProfanityProfile GetProfile(string name) => Profanity.GetProfile(name);
 
-            lock (_profiles)
-                return _profiles.Remove(name);
-        }
-
-        /// <summary>
-        /// Finds a profile by name, or falls back to the default with a warning.
-        /// </summary>
-        public static ProfanityProfile GetProfile(string name)
-        {
-            if (string.IsNullOrEmpty(name))
-                return defaultProfile;
-
-            ProfanityProfile profile;
-
-            // [PurrFiltered] calls can come from any thread
-            lock (_profiles)
-            {
-                if (_profiles.TryGetValue(name, out profile) && profile)
-                    return profile;
-            }
-
-            profile = Resources.Load<ProfanityProfile>($"{ResourcesFolder}/{name}");
-
-            if (!profile)
-            {
-                Debug.LogWarning($"[PurrFanity] No profile named '{name}' is registered or found in " + $"Resources/{ResourcesFolder}. Using the default profile instead.");
-                profile = defaultProfile;
-            }
-
-            lock (_profiles)
-                _profiles[name] = profile;
-
-            return profile;
-        }
-
-        /// <summary>
-        /// Returns the filtered text, or an empty string when the message is blocked.
-        /// </summary>
         public static string Filter(string text, ProfanityProfile profile = null, string language = null)
-        {
-            return Resolve(profile).Filter.Filter(text, language);
-        }
+            => Profanity.Filter(text, profile, language);
 
-        /// <summary>
-        /// Returns false when the message is blocked.
-        /// </summary>
         public static bool TryFilter(string text, out string filtered, ProfanityProfile profile = null, string language = null)
-        {
-            return Resolve(profile).Filter.TryFilter(text, out filtered, null, language);
-        }
+            => Profanity.TryFilter(text, out filtered, profile, language);
 
-        /// <summary>
-        /// True when the text has anything the profile filters.
-        /// </summary>
         public static bool Contains(string text, ProfanityProfile profile = null, string language = null)
-        {
-            return Resolve(profile).Filter.Contains(text, language);
-        }
+            => Profanity.Contains(text, profile, language);
 
         public static bool Contains(string text, out ProfanityCategory categories, ProfanityProfile profile = null, string language = null)
-        {
-            return Resolve(profile).Filter.Contains(text, out categories, language);
-        }
+            => Profanity.Contains(text, out categories, profile, language);
 
-        /// <summary>
-        /// Filters into output instead of a new string. False when blocked, output is left empty.
-        /// </summary>
         public static bool TryFilterNonAlloc(string text, StringBuilder output, ProfanityProfile profile = null, string language = null)
-        {
-            return Resolve(profile).Filter.TryFilterNonAlloc(text, output, null, language);
-        }
+            => Profanity.TryFilterNonAlloc(text, output, profile, language);
 
-        /// <summary>
-        /// The filtered text, whether it's blocked, and every match.
-        /// </summary>
         public static ProfanityResult Check(string text, ProfanityProfile profile = null, string language = null)
-        {
-            return Resolve(profile).Filter.Check(text, null, language);
-        }
+            => Profanity.Check(text, profile, language);
 
-        /// <summary>
-        /// Filters into output and puts the matches in matches. False when blocked, output is left empty.
-        /// </summary>
         public static bool TryCheckNonAlloc(string text, StringBuilder output, List<ProfanityMatch> matches, ProfanityProfile profile = null, string language = null)
-        {
-            return Resolve(profile).Filter.TryCheckNonAlloc(text, output, matches, null, language);
-        }
-
-        private static ProfanityProfile Resolve(ProfanityProfile profile)
-        {
-            return profile ? profile : defaultProfile;
-        }
-
-        internal static void RaiseCallBlocked(ProfanityBlockedCall call)
-        {
-            onCallBlocked?.Invoke(call);
-        }
-
-        // Statics survive entering play mode when domain reload is off
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics()
-        {
-            lock (_profiles)
-                _profiles.Clear();
-            _defaultProfile = null;
-            onCallBlocked = null;
-        }
+            => Profanity.TryCheckNonAlloc(text, output, matches, profile, language);
     }
 }

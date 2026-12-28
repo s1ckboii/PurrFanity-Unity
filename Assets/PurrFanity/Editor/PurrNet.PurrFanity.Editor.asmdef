@@ -2,7 +2,8 @@
     "name": "PurrNet.PurrFanity.Editor",
     "rootNamespace": "PurrFanity.Editor",
     "references": [
-        "PurrNet.PurrFanity"
+        "PurrNet.PurrFanity",
+        "PurrNet.PurrFanity.Core"
     ],
     "includePlatforms": [
         "Editor"
