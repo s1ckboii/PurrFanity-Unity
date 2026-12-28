@@ -20,7 +20,6 @@
     "filter"
   ],
   "dependencies": {
-    "com.unity.nuget.mono-cecil": "1.11.4",
-    "dev.purrnet.purrfanity.core": "0.4.0"
+    "com.unity.nuget.mono-cecil": "1.11.4"
   }
 }

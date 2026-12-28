@@ -13,7 +13,15 @@
     "overrideReferences": false,
     "precompiledReferences": [],
     "autoReferenced": true,
-    "defineConstraints": [],
-    "versionDefines": [],
+    "defineConstraints": [
+        "PURRFANITY_CORE"
+    ],
+    "versionDefines": [
+        {
+            "name": "dev.purrnet.purrfanity.core",
+            "expression": "0.4.0",
+            "define": "PURRFANITY_CORE"
+        }
+    ],
     "noEngineReferences": false
 }

@@ -35,23 +35,24 @@ Other languages are a folder of text files away, see [Adding a language](#adding
 
 ## Installation
 
-PurrFanity comes in two packages: this one, and [PurrFanity Core](https://github.com/s1ckboii/PurrFanity-Core) with the filter and the word lists.
-
-Open **Window > Package Manager**, click **+**, choose **Add package from git URL...** and add Core first, then PurrFanity:
+Open **Window > Package Manager**, click **+**, choose **Add package from git URL...** and paste:
 
 **Latest release:**
 ```
-https://github.com/s1ckboii/PurrFanity-Core.git#release
 https://github.com/s1ckboii/PurrFanity-Unity.git?path=Assets/PurrFanity#release
 ```
 
 **Latest development:**
 ```
-https://github.com/s1ckboii/PurrFanity-Core.git#dev
 https://github.com/s1ckboii/PurrFanity-Unity.git?path=Assets/PurrFanity#dev
 ```
 
-Updating from 0.3.x with a git URL: add Core's URL once, then update PurrFanity as before.
+PurrFanity then adds [PurrFanity Core](https://github.com/s1ckboii/PurrFanity-Core), the filter and word lists, to your project by itself.
+
+Updating from 0.3.x: if your own scripts use PurrFanity, they show errors until Core is there, and Unity can't add it while there are errors. Add Core's URL once the same way, `#release` or `#dev` to match:
+```
+https://github.com/s1ckboii/PurrFanity-Core.git#release
+```
 
 Requires Unity `2022.3` or newer.
 
@@ -308,7 +309,7 @@ How it decides, and how to find look-alikes when adding a language, is in [WordL
 
 ## Adding a language
 
-The built-in lists live in [PurrFanity Core](https://github.com/s1ckboii/PurrFanity-Core), so a new language works in every engine at once. To add one, copy the `en` folder in `Runtime/Resources/PurrFanity/WordLists/`, rename it to the language code, delete its `regions.txt`, replace the words, run Core's tests and open a pull request against Core's `dev`. The list format and files are described in [WordLists.md](https://github.com/s1ckboii/PurrFanity-Core/blob/release/Documentation~/WordLists.md).
+The built-in lists live in [PurrFanity Core](https://github.com/s1ckboii/PurrFanity-Core), so a new language works in every engine at once. To add one, copy the `en` folder in `Runtime/Resources/PurrFanity/WordLists/`, rename it to the language code, delete its `regions.txt`, replace the words, try them in a profile's Try it and open a pull request against Core's `dev`. The list format and files are described in [WordLists.md](https://github.com/s1ckboii/PurrFanity-Core/blob/release/Documentation~/WordLists.md).
 
 A profile loads a language once its code is added to the profile's Languages. To add a region, see [Regions](https://github.com/s1ckboii/PurrFanity-Core/blob/release/Documentation~/WordLists.md#regions).
 

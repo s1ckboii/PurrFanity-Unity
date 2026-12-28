@@ -3,7 +3,8 @@
 ## [0.4.0] - 2026-12-28
 
 ### Changed
-- Breaking: the filter and the word lists moved to the new [PurrFanity Core](https://github.com/s1ckboii/PurrFanity-Core) package (`dev.purrnet.purrfanity.core`), which this package depends on. Add Core's git URL once before updating, see [Installation](https://github.com/s1ckboii/PurrFanity-Unity#installation).
+- The filter and the word lists moved to the new [PurrFanity Core](https://github.com/s1ckboii/PurrFanity-Core) package (`dev.purrnet.purrfanity.core`). PurrFanity adds it to your project by itself, and swaps it for a newer one when an update needs it.
+- Breaking when updating from 0.3.x with scripts that use PurrFanity: they show errors until Core is there, and Unity can't add it while there are errors. Add Core's git URL once, see [Installation](https://github.com/s1ckboii/PurrFanity-Unity#installation).
 - The repository is now PurrFanity-Unity, old URLs redirect to it.
 - `PurrFanity` is now `Profanity`, so `Profanity.Filter(...)` instead of `PurrFanity.Filter(...)`. The old name clashed with the `PurrFanity` namespace and didn't compile with `using PurrFanity;` at the top of a file. `PurrFanity` still works for now with an obsolete warning, and will be removed in a later version.
 - Profiles load their word lists through Core's `WordListLoader`, with the same languages and words as before.
