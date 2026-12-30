@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.0] - 2026-12-30
+
+### Changed
+- The README links the new Unreal version, [PurrFanity-Unreal](https://github.com/s1ckboii/PurrFanity-Unreal). Nothing else changed.
+
 ## [0.4.0] - 2026-12-28
 
 ### Changed
