@@ -1,6 +1,6 @@
 # PurrFanity
 
-A free, easy to use profanity filter for Unity, made for [PurrNet](https://purrnet.dev/) and usable in any project. Also for Godot: [PurrFanity-Godot](https://github.com/s1ckboii/PurrFanity-Godot).
+A free, easy to use profanity filter for Unity, made for [PurrNet](https://purrnet.dev/) and usable in any project. Also for Godot: [PurrFanity-Godot](https://github.com/s1ckboii/PurrFanity-Godot), and Unreal: [PurrFanity-Unreal](https://github.com/s1ckboii/PurrFanity-Unreal).
 
 ```csharp
 using PurrFanity;
